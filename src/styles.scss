@@ -22,6 +22,8 @@ app-admin {
     --border-color: rgba(0, 0, 0, 0.1);
     --inline-code-background: #f1f1f1;
     --footer-background: #626a70;
+    --selection-background: rgba(0, 90, 140, 0.2);
+    --scrollbar-thumb: rgba(53, 63, 73, 0.35);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -37,6 +39,8 @@ app-admin {
         --border-color: rgba(255, 255, 255, 0.14);
         --inline-code-background: rgba(255, 255, 255, 0.1);
         --footer-background: #2b3035;
+        --selection-background: rgba(124, 196, 255, 0.3);
+        --scrollbar-thumb: rgba(255, 255, 255, 0.25);
     }
 }
 
@@ -85,6 +89,24 @@ img {
    snapshots during route animations. */
 html {
     background-color: var(--page-background);
+    accent-color: var(--link-color);
+    scrollbar-color: var(--scrollbar-thumb) var(--page-background);
+}
+
+::selection {
+    background-color: var(--selection-background);
+}
+
+input,
+textarea {
+    caret-color: var(--link-color);
+}
+
+/* Keyboard focus. Mouse clicks don't show it; the header and footer swap in white for their dark bars. */
+:focus-visible {
+    outline: 2px solid var(--link-color);
+    outline-offset: 3px;
+    border-radius: 2px;
 }
 
 body {
@@ -157,6 +179,11 @@ hr {
     color: white;
 }
 
+#header :focus-visible,
+.footer :focus-visible {
+    outline-color: white;
+}
+
 #header a.logo {
     font-weight: bold;
     font-size: 42px;
@@ -178,6 +205,12 @@ hr {
     font-weight: normal;
     color: rgba(255, 255, 255, 0.85);
     text-transform: uppercase;
+}
+
+#header nav a.active-link {
+    color: white;
+    text-decoration: underline 2px;
+    text-underline-offset: 8px;
 }
 
 #header .menu-toggle {
@@ -221,18 +254,21 @@ hr {
     background-color: var(--page-background);
 }
 
-:root[data-view-transition-type='forward']::view-transition-old(root) {
-    animation: 300ms cubic-bezier(.35, 0, .25, 1) both slide-out-left;
-}
-:root[data-view-transition-type='forward']::view-transition-new(root) {
-    animation: 300ms cubic-bezier(.35, 0, .25, 1) both slide-in-right;
-}
+/* Visitors who ask for reduced motion get the browser's default cross-fade instead of the slide */
+@media (prefers-reduced-motion: no-preference) {
+    :root[data-view-transition-type='forward']::view-transition-old(root) {
+        animation: 300ms cubic-bezier(.35, 0, .25, 1) both slide-out-left;
+    }
+    :root[data-view-transition-type='forward']::view-transition-new(root) {
+        animation: 300ms cubic-bezier(.35, 0, .25, 1) both slide-in-right;
+    }
 
-:root[data-view-transition-type='back']::view-transition-old(root) {
-    animation: 300ms cubic-bezier(.35, 0, .25, 1) both slide-out-right;
-}
-:root[data-view-transition-type='back']::view-transition-new(root) {
-    animation: 300ms cubic-bezier(.35, 0, .25, 1) both slide-in-left;
+    :root[data-view-transition-type='back']::view-transition-old(root) {
+        animation: 300ms cubic-bezier(.35, 0, .25, 1) both slide-out-right;
+    }
+    :root[data-view-transition-type='back']::view-transition-new(root) {
+        animation: 300ms cubic-bezier(.35, 0, .25, 1) both slide-in-left;
+    }
 }
 
 @keyframes slide-out-left  { to   { transform: translateX(-100%); } }
@@ -943,7 +979,12 @@ router-outlet {
         align-items: stretch;
         max-height: 0;
         overflow: hidden;
-        transition: max-height 0.25s ease;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        #header nav {
+            transition: max-height 0.25s ease;
+        }
     }
 
     #header nav.nav-open {
