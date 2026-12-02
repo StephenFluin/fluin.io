@@ -4,11 +4,12 @@ import { NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/rout
 import { filter } from 'rxjs/operators';
 import { AppHeaderComponent } from './embeddable/app-header.component';
 import { AdminService } from './shared/admin.service';
+import { SocialLinksComponent } from './shared/social-links';
 
 @Component({
     selector: 'app-root',
     templateUrl: './app.component.html',
-    imports: [AppHeaderComponent, RouterOutlet, RouterLink],
+    imports: [AppHeaderComponent, RouterOutlet, RouterLink, SocialLinksComponent],
 })
 export class AppComponent {
     protected readonly adminService = inject(AdminService);

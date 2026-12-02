@@ -6,8 +6,15 @@
 
 <footer class="footer">
     <span>© Stephen Fluin</span>
-    <!-- The admin hint comes from localStorage, so this never loads the admin module for visitors -->
-    @if (adminService.isAdmin()) {
-    <a routerLink="/admin">Admin</a>
-    }
+    <nav class="footer-links" aria-label="Footer">
+        <a routerLink="/blog">All posts</a>
+        <a routerLink="/projects">Projects</a>
+        <a routerLink="/bio" fragment="organizers">Speaker kit</a>
+        <a href="/feed.xml">RSS feed</a>
+        <!-- The admin hint comes from localStorage, so this never loads the admin module for visitors -->
+        @if (adminService.isAdmin()) {
+        <a routerLink="/admin">Admin</a>
+        }
+    </nav>
+    <div class="footer-social"><social-links /></div>
 </footer>

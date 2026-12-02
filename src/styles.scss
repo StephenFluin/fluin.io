@@ -34,6 +34,12 @@ app-admin {
     --border-color: rgba(0, 0, 0, 0.1);
     --inline-code-background: #f1f1f1;
     --footer-background: #626a70;
+    --header-background: #2a2f33;
+    --intro-background: #3e4346;
+    /* Text and links on the dark bars (header, intro, footer), in both themes */
+    --on-dark-text-color: rgba(255, 255, 255, 0.95);
+    --on-dark-muted-color: rgba(255, 255, 255, 0.8);
+    --on-dark-link-color: #9fd3ff;
     --selection-background: rgba(0, 90, 140, 0.2);
     --scrollbar-thumb: rgba(53, 63, 73, 0.35);
     --code-background: #f6f8fa;
@@ -52,7 +58,9 @@ app-admin {
         --link-hover-color: #b3dbff;
         --border-color: rgba(255, 255, 255, 0.14);
         --inline-code-background: rgba(255, 255, 255, 0.1);
-        --footer-background: #2b3035;
+        --footer-background: #1f2428;
+        --header-background: #0b0d0f;
+        --intro-background: #2b3035;
         --selection-background: rgba(124, 196, 255, 0.3);
         --scrollbar-thumb: rgba(255, 255, 255, 0.25);
         --code-background: #0d1013;
@@ -197,11 +205,11 @@ hr {
     z-index: 9999;
     width: 100%;
     height: 75px;
-    background-color: rgba(00, 00, 00, 0.8);
+    background-color: var(--header-background);
 }
 
 #header a {
-    color: white;
+    color: var(--on-dark-text-color);
 }
 
 #header :focus-visible,
@@ -227,12 +235,12 @@ hr {
     padding-left: 30px;
     font-size: 16px;
     font-weight: normal;
-    color: rgba(255, 255, 255, 0.85);
+    color: var(--on-dark-muted-color);
     text-transform: uppercase;
 }
 
 #header nav a.active-link {
-    color: white;
+    color: var(--on-dark-text-color);
     text-decoration: underline 2px;
     text-underline-offset: 8px;
 }
@@ -240,7 +248,7 @@ hr {
 #header .menu-toggle {
     display: none;
     background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.6);
+    border: 1px solid var(--on-dark-muted-color);
     border-radius: 8px;
     padding: 10px 8px;
     gap: 4px;
@@ -251,7 +259,7 @@ hr {
 #header .menu-toggle span {
     width: 18px;
     height: 2px;
-    background: #ffffff;
+    background: var(--on-dark-text-color);
     display: block;
 }
 
@@ -335,10 +343,14 @@ hr {
     display: flex;
     justify-content: center;
     align-items: center;
-    color: rgba(255, 255, 255, 0.95);
+    color: var(--on-dark-text-color);
     position: relative;
     font-size: 16px;
-    background-color: #3e4346;
+    background-color: var(--intro-background);
+}
+
+#intro-block a {
+    color: var(--on-dark-link-color);
 }
 
 #intro-block div {
@@ -541,20 +553,40 @@ article.post .post-content {
 /* FOOTER SECTION */
 
 .footer {
-    background: var(--footer-background);
-    height: 50px;
-    align-items: center;
-    border-top: 0.25px solid var(--footer-background);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
+    justify-content: space-between;
+    gap: 16px 32px;
     margin-top: 3rem;
+    padding: 24px 32px;
+    background: var(--footer-background);
+    color: var(--on-dark-muted-color);
+    font-size: 14px;
 }
 
-.footer a,
-.footer span {
-    color: rgba(255, 255, 255, 0.96);
-    margin: 16px;
+.footer a {
+    color: var(--on-dark-text-color);
+}
+
+.footer a:hover {
+    color: var(--on-dark-link-color);
+}
+
+.footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+}
+
+.footer-social {
+    display: flex;
+    gap: 16px;
+}
+
+.footer-social svg {
+    width: 20px;
+    height: 20px;
 }
 
 router-outlet {
@@ -782,9 +814,20 @@ router-outlet {
     background-position: center top;
     background-repeat: no-repeat;
     min-height: 100vh;
-    // The text sits on the right of the photo, and the section grows with it on short screens
-    padding: 300px 200px 64px 55%;
-    color: white;
+    // The photo's subject is on its left, so the text takes the right side and the section grows with it
+    display: flex;
+    justify-content: flex-end;
+    padding: clamp(120px, 18vw, 300px) clamp(16px, 6vw, 96px) 64px;
+    color: var(--on-dark-text-color);
+}
+
+.bio .content {
+    width: 42%;
+    max-width: 40rem;
+}
+
+.bio a {
+    color: var(--on-dark-link-color);
 }
 
 .bio p {
@@ -946,12 +989,7 @@ router-outlet {
         grid-template-columns: minmax(0, 300px);
     }
 
-    .view-all {
-    margin: 32px auto 0;
-    text-align: center;
-}
-
-.post-image {
+    .post-image {
         width: 100%;
     }
 
@@ -980,10 +1018,19 @@ router-outlet {
         width: 100%;
         height: 50vw;
     }
+    // On phones the photo sits above the text at full width (3:2), so the text starts below it
     .bio {
         background-size: contain;
-        padding: 300px 16px;
+        padding: calc(66.7vw + 24px) 16px 32px;
         color: var(--text-color);
+    }
+
+    .bio .content {
+        width: 100%;
+    }
+
+    .bio a {
+        color: var(--link-color);
     }
     .organizer-kit {
         flex-direction: column;
@@ -1007,7 +1054,7 @@ router-outlet {
         left: 0;
         right: 0;
         z-index: 10000;
-        background: rgba(0, 0, 0, 0.94);
+        background: var(--header-background);
         flex-direction: column;
         align-items: stretch;
         max-height: 0;
