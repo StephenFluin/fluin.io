@@ -4,6 +4,7 @@ import { AdminComponent } from './admin.component';
 import { AdminShellComponent } from './admin-shell.component';
 import { EditPostComponent } from './edit-post.component';
 import { QuickLinksComponent } from './quick-links.component';
+import { TrafficComponent } from './traffic.component';
 
 import { FirebaseApp, initializeApp } from 'firebase/app';
 
@@ -41,6 +42,7 @@ export const AdminRoutes: Route[] = [
             { path: '', component: AdminComponent, title: 'Admin' },
             // Before :id, so it isn't taken for a post
             { path: 'links', component: QuickLinksComponent, title: 'Quick links' },
+            { path: 'traffic', component: TrafficComponent, title: 'Markdown traffic' },
             {
                 path: ':id',
                 component: EditPostComponent,

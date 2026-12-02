@@ -13,6 +13,7 @@ import { FirebaseService } from './firebase.service';
                 <h1>Posts</h1>
                 <a class="button primary" routerLink="new">New post</a>
                 <a class="button" routerLink="links">Quick links</a>
+                <a class="button" routerLink="traffic">Traffic</a>
                 <span class="spacer"></span>
                 <span class="muted">Signed in as {{ auth.name() }}</span>
                 <button type="button" class="button" (click)="auth.logout()">Log out</button>

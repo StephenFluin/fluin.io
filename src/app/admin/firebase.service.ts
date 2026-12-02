@@ -47,6 +47,14 @@ export class FirebaseService {
     }
 
     /**
+     * Listen to the value at `path` (null if nothing is there). `onError` gets failures like a permission error.
+     * @returns A function that stops listening
+     */
+    watch<T>(path: string, callback: (value: T | null) => void, onError?: (error: Error) => void) {
+        return onValue(this.dbRef(path), (snapshot) => callback(snapshot.val()), onError);
+    }
+
+    /**
      * Read the value at `path` once, or null if nothing is there
      */
     async getOnce<T>(path: string): Promise<T | null> {
