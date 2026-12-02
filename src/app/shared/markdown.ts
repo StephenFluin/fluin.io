@@ -7,8 +7,8 @@ import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
  * the server (blog posts, RSS) and the admin editor's preview.
  */
 
-/** Changing the theme? Also run `npm run generate:code-theme` to regenerate src/code-theme.css */
-export const CODE_THEME = 'github-light-high-contrast';
+/** Changing a theme? Also run `npm run generate:code-theme` to regenerate src/code-theme.css */
+export const CODE_THEMES = { light: 'github-light-high-contrast', dark: 'github-dark-high-contrast' } as const;
 
 /** Code fence labels we highlight, mapped to Shiki grammars. Other labels (or none) render as plain text. */
 const GRAMMARS: Record<string, string> = {
@@ -30,7 +30,8 @@ const GRAMMARS: Record<string, string> = {
 
 /**
  * Shiki colors tokens with inline styles, which Angular's HTML sanitizer strips. This swaps each style
- * for classes named after the color (`sk-d73a49`) and font style (`sk-italic`), defined in src/code-theme.css.
+ * for classes named after the light color (`sk-d73a49`), the dark color (`skd-f0f3f6`) and font style
+ * (`sk-italic`), defined in src/code-theme.css.
  */
 const styleToClasses: ShikiTransformer = {
     name: 'fluin:style-to-classes',
@@ -41,7 +42,11 @@ const styleToClasses: ShikiTransformer = {
         const style = String(node.properties['style'] ?? '');
         delete node.properties['style'];
         const color = style.match(/(?:^|;)color:#([0-9a-f]+)/i)?.[1];
+        const darkColor = style.match(/(?:^|;)--shiki-dark:#([0-9a-f]+)/i)?.[1];
         const classes = color ? [`sk-${color.toLowerCase()}`] : [];
+        if (darkColor) {
+            classes.push(`skd-${darkColor.toLowerCase()}`);
+        }
         for (const [property, value] of [
             ['font-style', 'italic'],
             ['font-weight', 'bold'],
@@ -60,7 +65,7 @@ const styleToClasses: ShikiTransformer = {
 
 export async function createMarkdownRenderer(): Promise<MarkdownIt> {
     const highlighter = await createHighlighterCore({
-        themes: [import('shiki/themes/github-light-high-contrast.mjs')],
+        themes: [import('shiki/themes/github-light-high-contrast.mjs'), import('shiki/themes/github-dark-high-contrast.mjs')],
         langs: [
             import('shiki/langs/angular-ts.mjs'),
             import('shiki/langs/angular-html.mjs'),
@@ -79,7 +84,7 @@ export async function createMarkdownRenderer(): Promise<MarkdownIt> {
         highlight(code, label) {
             const grammar = GRAMMARS[label.toLowerCase()];
             // An empty string tells markdown-it to render the block as escaped plain text
-            return grammar ? highlighter.codeToHtml(code, { lang: grammar, theme: CODE_THEME, transformers: [styleToClasses] }) : '';
+            return grammar ? highlighter.codeToHtml(code, { lang: grammar, themes: CODE_THEMES, transformers: [styleToClasses] }) : '';
         },
     });
 }

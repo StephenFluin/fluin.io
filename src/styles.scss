@@ -24,6 +24,8 @@ app-admin {
     --footer-background: #626a70;
     --selection-background: rgba(0, 90, 140, 0.2);
     --scrollbar-thumb: rgba(53, 63, 73, 0.35);
+    --code-background: #f6f8fa;
+    --code-text-color: #0e1116;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -41,6 +43,8 @@ app-admin {
         --footer-background: #2b3035;
         --selection-background: rgba(124, 196, 255, 0.3);
         --scrollbar-thumb: rgba(255, 255, 255, 0.25);
+        --code-background: #0d1013;
+        --code-text-color: #f0f3f6;
     }
 }
 
@@ -471,14 +475,14 @@ article.post h1 {
     font-size: 14px;
 }
 
-/* Code blocks, plain or highlighted by Shiki (colors are in src/code-theme.css). They use the light
-   code theme in dark mode too, so they set their own background and text color. */
+/* Code blocks, plain or highlighted by Shiki (token colors for both themes are in src/code-theme.css) */
 .post pre {
     white-space: pre-wrap;
     margin: 16px 0;
     padding: 16px;
-    color: #0e1116;
-    background-color: #f6f8fa;
+    color: var(--code-text-color);
+    background-color: var(--code-background);
+    border: 1px solid var(--border-color);
     border-radius: 6px;
     font-size: 14px;
     line-height: 1.6;
