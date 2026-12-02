@@ -21,3 +21,9 @@ export function markdownToPlainText(markdown: string): string {
             .trim()
     );
 }
+
+/** The first paragraph of a post's markdown (skipping headings) as plain text, for descriptions and excerpts */
+export function summarizeMarkdown(body: string): string {
+    const lines = body.split('\n');
+    return markdownToPlainText(lines.find((line) => line.trim() && !line.trim().startsWith('#')) ?? lines[0]);
+}

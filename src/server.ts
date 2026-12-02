@@ -15,6 +15,7 @@ import { getDatabaseWithUrl, type Reference } from 'firebase-admin/database';
 import { ALLOWED_IMAGE_QUALITIES, ALLOWED_IMAGE_SIZES, isOptimizableImage } from './app/shared/image-url';
 import { isPublished, publishedAt } from './app/shared/post-dates';
 import { createMarkdownRenderer } from './app/shared/markdown';
+import { summarizeMarkdown } from './app/shared/plain-text';
 import { parseTags } from './app/shared/post-tags';
 import { isValidLinkTarget, slugProblem, type QuickLink } from './app/shared/quick-links';
 import { createProjectInfoCache } from './project-info';
@@ -181,7 +182,8 @@ app.get('/api/posts', async (_req, res) => {
         const data = await getPostsFromFirebase();
 
         // List views only need title/date/id/image/tags. Full content is served by /api/posts/:id.
-        const summaries: Record<string, unknown> = {};
+        const summaries: Record<string, Record<string, unknown>> = {};
+        let newestKey: string | undefined;
         for (const key of Object.keys(data)) {
             // Drafts and future-dated posts are only visible in the admin, which reads the realtime db itself
             if (!isPublished(data[key])) {
@@ -189,6 +191,14 @@ app.get('/api/posts', async (_req, res) => {
             }
             const { id, title, date, image, tags } = data[key];
             summaries[key] = { id, title, date, image, tags };
+            if (!newestKey || (date ?? '') > (data[newestKey].date ?? '')) {
+                newestKey = key;
+            }
+        }
+        // The home page leads with the newest post and its opening paragraph. Only that post gets an excerpt,
+        // since this list is also inlined into every server-rendered page.
+        if (newestKey && typeof data[newestKey].body === 'string') {
+            summaries[newestKey]['excerpt'] = summarizeMarkdown(data[newestKey].body!);
         }
 
         res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');

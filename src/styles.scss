@@ -232,7 +232,7 @@ hr {
 }
 
 #header nav a {
-    padding-left: 30px;
+    margin-left: 30px;
     font-size: 16px;
     font-weight: normal;
     color: var(--on-dark-muted-color);
@@ -375,59 +375,135 @@ hr {
     font-weight: 700;
 }
 
-/* BLOG POSTS SECTION */
+/* HOME PAGE POSTS: the newest post as a lead, then a dated list */
 
-#posts-block {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, 300px);
-    justify-content: center;
-    gap: 32px;
-    width: 90%;
-    max-width: 1600px;
-    margin: 50px auto 0px;
+.home-posts,
+.view-all {
+    display: block;
+    max-width: 68rem;
+    margin: 56px auto 0;
+    padding: 0 32px;
 }
 
-#posts-block > a {
-    background: var(--surface-background);
-    text-align: center;
-    height: 300px;
-    width: 300px;
+.lead-post {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 40px;
+    align-items: center;
+    color: var(--text-color);
+    font-weight: inherit;
+}
+
+.lead-post:visited {
+    color: var(--text-color);
+}
+
+.lead-post-image {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 6px;
+}
+
+.lead-post-title {
+    margin: 8px 0 16px;
+    font-size: clamp(26px, 3vw, 36px);
+    line-height: 1.2;
+    text-wrap: balance;
+    // The global h2 draws a rule after the text; the lead doesn't need one
+    overflow: visible;
+}
+
+.lead-post-title::after {
+    content: none;
+}
+
+.lead-post-excerpt {
+    font-family: var(--font-serif);
+    font-size: 1.125rem;
+    line-height: 1.6;
+    display: -webkit-box;
+    -webkit-line-clamp: 5;
+    -webkit-box-orient: vertical;
     overflow: hidden;
 }
 
-#posts-block a .post-details {
-    padding: 16px;
-}
-
-#posts-block a .post-title {
+.lead-post-more {
+    display: inline-block;
+    margin-top: 16px;
+    color: var(--link-color);
     font-weight: bold;
 }
 
-.view-all {
-    margin: 32px auto 0;
-    text-align: center;
+.lead-post:hover .lead-post-title,
+.lead-post:hover .lead-post-more {
+    color: var(--link-hover-color);
 }
 
-.post-image {
-    width: 300px;
-    height: 180px;
-    display: block;
-    object-fit: cover;
+.recent-posts-heading {
+    margin-top: 56px;
+}
+
+/* Columns rather than a grid, so the list reads newest to oldest down each column */
+.recent-posts {
+    list-style: none;
+    column-width: 26rem;
+    column-gap: 40px;
+}
+
+.recent-posts li {
+    break-inside: avoid;
+}
+
+.recent-posts a {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    grid-template-rows: 1fr auto;
+    column-gap: 16px;
+    row-gap: 4px;
+    padding: 14px 0;
     border-bottom: 1px solid var(--border-color);
+    color: var(--text-color);
+}
+
+.recent-posts a:visited {
+    color: var(--text-color);
+}
+
+.recent-posts img {
+    grid-row: span 2;
+    width: 120px;
+    height: 72px;
+    object-fit: cover;
+    border-radius: 4px;
+}
+
+.recent-post-title {
+    align-self: end;
+    line-height: 1.35;
+}
+
+.recent-posts a:hover .recent-post-title {
+    color: var(--link-hover-color);
+}
+
+.view-all {
+    margin-top: 32px;
 }
 
 .post-details > * {
     display: block;
 }
 
-.post-title {
-    margin: 10px 0px;
-    font-size: 18px;
-    padding: 0 8px;
-}
-
-.post-date {
+/* ISO 8601 dates, set in mono so they line up */
+.post-date,
+.post-index time {
     color: var(--muted-text-color);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 400;
 }
 
 /* About 75 characters per line of body text */
@@ -757,9 +833,6 @@ router-outlet {
 
 .post-index time {
     flex: none;
-    color: var(--muted-text-color);
-    font-family: 'Roboto Mono', monospace;
-    font-size: 14px;
 }
 
 .sidebar-heading {
@@ -985,12 +1058,24 @@ router-outlet {
         border-radius: 6px;
     }
 
-    #posts-block {
-        grid-template-columns: minmax(0, 300px);
+    .home-posts,
+    .view-all {
+        padding: 0 16px;
+        margin-top: 40px;
     }
 
-    .post-image {
-        width: 100%;
+    .lead-post {
+        grid-template-columns: 1fr;
+        gap: 20px;
+    }
+
+    .recent-posts a {
+        grid-template-columns: 96px 1fr;
+    }
+
+    .recent-posts img {
+        width: 96px;
+        height: 58px;
     }
 
     #blogpost {
@@ -1072,6 +1157,7 @@ router-outlet {
     }
 
     #header nav a {
+        margin-left: 0;
         padding: 14px 24px;
         border-top: 1px solid rgba(255, 255, 255, 0.15);
     }

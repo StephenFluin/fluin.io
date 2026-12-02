@@ -7,7 +7,7 @@ import { AdminService } from '../shared/admin.service';
 import { buildOptimizedImageUrl, buildResponsiveImageSet, IMAGE_QUALITY, toAbsoluteImageUrl } from '../shared/image-url';
 import { JsonLdService, PERSON_SCHEMA } from '../shared/jsonld.service';
 import { PageHeadService, SITE_URL } from '../shared/page-head.service';
-import { markdownToPlainText } from '../shared/plain-text';
+import { summarizeMarkdown } from '../shared/plain-text';
 import { Post, PostService } from '../shared/post.service';
 import { SocialLinksComponent } from '../shared/social-links';
 import { parseTags, tagSlug } from '../shared/post-tags';
@@ -85,7 +85,7 @@ export class BlogPostComponent {
     /** Title, social/search metadata, canonical URL, hero image preload, and structured data for the post */
     private updateHead(post: Post) {
         const url = `${SITE_URL}/blog/${post.id}`;
-        const description = summarize(post.body ?? '');
+        const description = summarizeMarkdown(post.body ?? '');
         const socialImage = toAbsoluteImageUrl(
             buildOptimizedImageUrl(post.image, { width: 1200, height: 630, fit: 'cover', quality: IMAGE_QUALITY.hero })
         );
@@ -144,8 +144,3 @@ export class BlogPostComponent {
     }
 }
 
-/** The first paragraph of a post (skipping headings) as plain text, used as its description */
-function summarize(body: string) {
-    const lines = body.split('\n');
-    return markdownToPlainText(lines.find((line) => line.trim() && !line.trim().startsWith('#')) ?? lines[0]);
-}

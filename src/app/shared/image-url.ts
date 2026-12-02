@@ -93,13 +93,13 @@ export const IMAGE_QUALITY = {
  * image cache can't be filled with arbitrary sizes. Add new sizes here when a component needs them.
  */
 export const ALLOWED_IMAGE_SIZES: ReadonlySet<string> = new Set([
-    // post-list cards
+    // home page post thumbnails
     '300x180',
     '600x360',
     // blog sidebar featured posts
     '240x150',
     '480x300',
-    // blog post hero
+    // blog post hero, also the home page's lead post
     '800x450',
     '1200x675',
     // social share (og:image / twitter:image)

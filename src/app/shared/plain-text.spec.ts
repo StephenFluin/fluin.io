@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { markdownToPlainText } from './plain-text.ts';
+import { markdownToPlainText, summarizeMarkdown } from './plain-text.ts';
 
 test('links keep their text and images are dropped', () => {
     assert.equal(markdownToPlainText('Read [the docs](https://angular.dev) today'), 'Read the docs today');
@@ -25,4 +25,9 @@ test('quote and list markers are removed from the start', () => {
 
 test('whitespace is collapsed', () => {
     assert.equal(markdownToPlainText('  spread \t over\n lines  '), 'spread over lines');
+});
+
+test('a summary is the first paragraph, skipping headings and blank lines', () => {
+    assert.equal(summarizeMarkdown('# Title\n\nThe **first** paragraph.\n\nThe second.'), 'The first paragraph.');
+    assert.equal(summarizeMarkdown(''), '');
 });

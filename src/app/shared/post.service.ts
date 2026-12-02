@@ -20,6 +20,8 @@ export interface Post {
     title?: string;
     /** Comma-separated, as stored. Read them with parseTags(). */
     tags?: string;
+    /** The opening paragraph as plain text. /api/posts adds it to the newest post only. Never stored. */
+    excerpt?: string;
     /** HTML rendered from `body` by /api/posts/:id. Never stored. */
     renderedBody?: string;
 }
