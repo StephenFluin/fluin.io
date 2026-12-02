@@ -11,13 +11,14 @@ import compression from 'compression';
 import sharp from 'sharp';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getStorage } from 'firebase-admin/storage';
-import { getDatabaseWithUrl, type Reference } from 'firebase-admin/database';
+import { getDatabaseWithUrl, ServerValue, type Reference } from 'firebase-admin/database';
 import { ALLOWED_IMAGE_QUALITIES, ALLOWED_IMAGE_SIZES, isOptimizableImage } from './app/shared/image-url';
 import { isPublished, publishedAt } from './app/shared/post-dates';
 import { createMarkdownRenderer } from './app/shared/markdown';
 import { summarizeMarkdown } from './app/shared/plain-text';
 import { llmsTxt, postMarkdown } from './app/shared/post-markdown';
 import { agentName } from './app/shared/user-agents';
+import { MARKDOWN_READS_PATH, readCountPaths, type MarkdownReadTarget } from './app/shared/markdown-reads';
 import { parseTags } from './app/shared/post-tags';
 import { isValidLinkTarget, slugProblem, type QuickLink } from './app/shared/quick-links';
 import { createProjectInfoCache } from './project-info';
@@ -25,11 +26,15 @@ import { createProjectInfoCache } from './project-info';
 // Initialize firebase-admin once (uses Application Default Credentials in App Hosting / Cloud Run).
 let cacheBucket: ReturnType<ReturnType<typeof getStorage>['bucket']> | null = null;
 let projectInfoRef: Reference | null = null;
+let markdownReadsRef: Reference | null = null;
 try {
     if (!getApps().length) initializeApp();
     cacheBucket = getStorage().bucket('fluindotio-website-93127.appspot.com');
     // The admin SDK bypasses database rules; _cache has no public read rule so it stays private
-    projectInfoRef = getDatabaseWithUrl('https://fluindotio-website-93127.firebaseio.com').ref('_cache/projectInfo');
+    const database = getDatabaseWithUrl('https://fluindotio-website-93127.firebaseio.com');
+    projectInfoRef = database.ref('_cache/projectInfo');
+    // Only count reads in production (Cloud Run sets K_SERVICE), so local testing doesn't add to the real numbers
+    markdownReadsRef = process.env['K_SERVICE'] ? database.ref(MARKDOWN_READS_PATH) : null;
 } catch (e) {
     console.warn('firebase-admin init failed — image and project info caches disabled', e);
 }
@@ -512,14 +517,15 @@ app.get('/feed.xml', async (req, res) => {
 
 /**
  * Reads of the markdown versions (/llms.txt and /blog/<id>.md), which no analytics script can see since they aren't
- * web pages. Each one is logged as a structured line, so Cloud Logging can count them by path and agent
- * (filter: jsonPayload.event="markdown_read"). When GA_API_SECRET is set, each is also sent to Google Analytics as a
- * `markdown_read` event through the Measurement Protocol.
+ * web pages. Each one is counted in the realtime db (shown on the admin traffic page) and logged as a structured line
+ * (Cloud Logging filter: jsonPayload.event="markdown_read"). When GA_API_SECRET is set, each is also sent to Google
+ * Analytics as a `markdown_read` event through the Measurement Protocol.
  */
 const GA_MEASUREMENT_ID = 'G-QMN47NKMMS';
 const GA_API_SECRET = process.env['GA_API_SECRET'];
 
-function trackMarkdownRead(req: express.Request, kind: 'llms.txt' | 'post') {
+function trackMarkdownRead(req: express.Request, target: MarkdownReadTarget) {
+    const kind = target.kind;
     // HEAD requests only check that the file exists
     if (req.method !== 'GET') {
         return;
@@ -529,6 +535,16 @@ function trackMarkdownRead(req: express.Request, kind: 'llms.txt' | 'post') {
     console.log(
         JSON.stringify({ severity: 'INFO', message: `markdown read: ${req.path} by ${agent}`, event: 'markdown_read', kind, path: req.path, agent, userAgent })
     );
+
+    if (markdownReadsRef) {
+        // One multi-path update, so the post, agent and day counts move together
+        const paths = readCountPaths(target, agent, new Date().toISOString().slice(0, 10));
+        const changes: Record<string, unknown> = { [paths.lastRead]: ServerValue.TIMESTAMP };
+        for (const path of paths.increment) {
+            changes[path] = ServerValue.increment(1);
+        }
+        markdownReadsRef.update(changes).catch((error) => console.error('Markdown read count error', error));
+    }
 
     if (!GA_API_SECRET) {
         return;
@@ -565,7 +581,7 @@ app.get('/llms.txt', async (req, res) => {
             date: post.date,
             summary: summarizeMarkdown(post.body ?? ''),
         }));
-        trackMarkdownRead(req, 'llms.txt');
+        trackMarkdownRead(req, { kind: 'llms.txt' });
         res.setHeader('Content-Type', 'text/plain; charset=utf-8');
         res.setHeader('Cache-Control', MARKDOWN_CACHE_CONTROL);
         res.send(llmsTxt(posts));
@@ -590,7 +606,7 @@ app.get('/blog/:file', async (req, res, next) => {
             res.status(404).type('text/plain').send('Post not found.');
             return;
         }
-        trackMarkdownRead(req, 'post');
+        trackMarkdownRead(req, { kind: 'post', id: post.id ?? id });
         res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
         res.setHeader('Cache-Control', MARKDOWN_CACHE_CONTROL);
         res.setHeader('Link', `<https://fluin.io/blog/${id}>; rel="canonical"`);

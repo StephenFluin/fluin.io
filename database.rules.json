@@ -9,6 +9,9 @@
         },
         "links": {
             ".read": true
+        },
+        "markdownReads": {
+            ".read": "auth.uid === 'uFgljRJxq9Th4bkTIaDsQFwJuhJ2'"
         }
     }
 }
