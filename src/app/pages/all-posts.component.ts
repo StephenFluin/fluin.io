@@ -9,7 +9,8 @@ import { parseTags, tagSlug } from '../shared/post-tags';
 @Component({
     selector: 'all-posts',
     template: `
-        <section class="container all-posts">
+        <div class="all-posts-page container">
+        <section class="all-posts">
             @if (tag()) {
                 <h1>Posts about {{ activeTag()?.name ?? tag() }}</h1>
                 <p class="tag-filter"><a routerLink="/blog">← All posts</a></p>
@@ -48,6 +49,21 @@ import { parseTags, tagSlug } from '../shared/post-tags';
                 }
             </ol>
         </section>
+        @if (tags().length) {
+            <aside class="topics" aria-labelledby="topics-heading">
+                <h2 id="topics-heading">Topics</h2>
+                <ul class="tag-cloud">
+                    @for (topic of tags(); track topic.slug) {
+                        <li>
+                            <a routerLink="/blog" [queryParams]="{ tag: topic.slug }" [attr.aria-current]="topic.slug === tag() ? 'page' : null"
+                                >{{ topic.name }} <span class="tag-count">{{ topic.count }}</span></a
+                            >
+                        </li>
+                    }
+                </ul>
+            </aside>
+        }
+        </div>
     `,
     imports: [RouterLink],
 })
@@ -55,7 +71,7 @@ export class AllPostsComponent {
     private readonly location = inject(Location);
     protected readonly posts = inject(PostService).postList;
 
-    private readonly tags = inject(PostService).tags;
+    protected readonly tags = inject(PostService).tags;
 
     /** The search, bound from the `q` query parameter */
     readonly q = input<string>();

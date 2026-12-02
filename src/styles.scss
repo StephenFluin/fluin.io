@@ -26,7 +26,7 @@ app-admin {
     color-scheme: light;
     --page-background: #ffffff;
     --surface-background: #ffffff;
-    --sidebar-background: rgba(53, 63, 73, 0.1);
+    --subtle-background: rgba(53, 63, 73, 0.1);
     --text-color: #383f49;
     --muted-text-color: #59626d;
     --link-color: #005a8c;
@@ -51,7 +51,7 @@ app-admin {
         color-scheme: dark;
         --page-background: #15181b;
         --surface-background: #1f2428;
-        --sidebar-background: rgba(255, 255, 255, 0.04);
+        --subtle-background: rgba(255, 255, 255, 0.04);
         --text-color: #dde1e6;
         --muted-text-color: #a3acb6;
         --link-color: #7cc4ff;
@@ -316,7 +316,7 @@ hr {
     flex-grow: 1;
 }
 
-/* Icons take the link color, so the same ones work in the dark header and the sidebar */
+/* Icons take the link color, so the same ones work on the dark bars and the page */
 .social-links {
     display: contents;
 }
@@ -543,15 +543,36 @@ article.post .post-content {
     border-top: 1px solid var(--border-color);
 }
 
-.post-follow {
-    display: flex;
-    flex-wrap: wrap;
+.author-card {
+    display: grid;
+    grid-template-columns: 56px 1fr auto;
+    gap: 16px;
     align-items: center;
-    gap: 8px 16px;
 }
 
-.post .post-follow p {
+.author-card img {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+}
+
+.post .author-card p {
     margin: 0;
+    color: var(--muted-text-color);
+    font-size: 14px;
+}
+
+.author-card-name {
+    display: block;
+    font-size: 16px;
+}
+
+.related-posts h2 {
+    margin-top: 40px;
+}
+
+.post .related-posts .post-index {
+    padding: 0;
 }
 
 .post-follow-links {
@@ -670,76 +691,23 @@ router-outlet {
 }
 
 /* ------------------- BLOG PAGE CSS ------------------- */
-#blogpost {
-    display: flex;
-}
 
-#blogpost > * {
-    flex-grow: 1;
-}
-
-/* SIDEBAR-NAVBAR SECTION */
-
-#sidebar {
-    width: 300px;
-    background-color: var(--sidebar-background);
-    flex-grow: 0;
-}
-
-#sidebar section {
-    margin: 16px 0;
-    width: 240px;
-}
-
-#blogpost .highlight-image {
+.post .highlight-image {
     margin: 32px 0;
 }
 
-#blogpost .highlight-image img {
+.post .highlight-image img {
     width: 100%;
     max-height: 400px;
     object-fit: cover;
     border-radius: 6px;
 }
 
-.sidebar-intro {
-    text-align: center;
-}
-
-#sidebar .sidebar-intro {
-    margin-top: 0;
-}
-
-.sidebar-photo {
-    width: 50%;
-    height: auto;
-    border-radius: 100%;
-}
-
-#social {
-    display: flex;
-    justify-content: center;
-    gap: 20px;
-}
-
-#social a {
-    color: var(--muted-text-color);
-}
-
-#social a:hover {
-    color: var(--link-hover-color);
-}
-
-#social svg {
-    width: 28px;
-    height: 28px;
-}
-
 /* NOT FOUND */
 
 .not-found {
-    flex-grow: 1;
     max-width: 50em;
+    margin: 0 auto;
 }
 
 .not-found p {
@@ -783,11 +751,22 @@ router-outlet {
     margin-bottom: 16px;
 }
 
-/* ALL POSTS (/blog) */
+/* ALL POSTS (/blog): the list, with topics beside it on wide screens and after it on narrow ones */
 
-.all-posts {
-    flex-grow: 1;
-    max-width: 50em;
+.all-posts-page {
+    display: grid;
+    grid-template-columns: minmax(0, 50em) minmax(0, 18rem);
+    justify-content: center;
+    gap: 48px;
+}
+
+.topics h2 {
+    margin-top: 16px;
+}
+
+.tag-cloud a[aria-current='page'] {
+    border-color: var(--link-color);
+    background: var(--selection-background);
 }
 
 .not-found-search input,
@@ -833,48 +812,6 @@ router-outlet {
 
 .post-index time {
     flex: none;
-}
-
-.sidebar-heading {
-    margin-bottom: 16px;
-}
-
-#featured-blogs .featured-blog-image {
-    width: 100%;
-    height: 150px;
-    object-fit: cover;
-}
-
-#featured-blogs > * {
-    margin-bottom: 32px;
-    display: block;
-    background-color: var(--surface-background);
-}
-
-.featured-blog-details {
-    padding: 16px;
-}
-
-.featured-blog-details h3 {
-    font-weight: bold;
-}
-
-.featured-blog-details h3:hover {
-    color: var(--link-hover-color);
-}
-
-.featured-blog-details p {
-    text-align: right;
-    font-size: 14px;
-    color: var(--muted-text-color);
-    font-weight: 700;
-}
-
-.card {
-    border-radius: 3px;
-    box-shadow: 0 2.8px 2.2px rgba(0, 0, 0, 0.02), 0 6.7px 5.3px rgba(0, 0, 0, 0.028),
-        0 12.5px 10px rgba(0, 0, 0, 0.035), 0 22.3px 17.9px rgba(0, 0, 0, 0.042), 0 41.8px 33.4px rgba(0, 0, 0, 0.05),
-        0 100px 80px rgba(0, 0, 0, 0.07);
 }
 
 /* ------------------- BIO PAGE CSS ------------------- */
@@ -958,7 +895,7 @@ router-outlet {
 
 .bio-copy {
     padding: 16px;
-    background: var(--sidebar-background);
+    background: var(--subtle-background);
     border-radius: 6px;
 }
 
@@ -1078,16 +1015,20 @@ router-outlet {
         height: 58px;
     }
 
-    #blogpost {
-        flex-direction: column;
-    }
-
-    #sidebar {
-        width: 100%;
-    }
-
     .post-nav {
         grid-template-columns: 1fr;
+    }
+
+    .author-card {
+        grid-template-columns: 56px 1fr;
+    }
+
+    .author-card .post-follow-links {
+        grid-column: 2;
+    }
+
+    .all-posts-page {
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .post-nav-newer {

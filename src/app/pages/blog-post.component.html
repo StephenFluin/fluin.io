@@ -32,10 +32,34 @@
     </div>
     <div [innerHTML]="post.renderedBody" class="post-content prose"></div>
     <footer class="post-footer">
-        <div class="post-follow">
-            <p>Thanks for reading! Follow along for more:</p>
-            <div class="post-follow-links"><social-links /></div>
+        <div class="author-card">
+            <img
+                src="/assets/images/mainpic-300.jpg"
+                alt=""
+                width="300"
+                height="300"
+                loading="lazy"
+                decoding="async"
+            />
+            <p>
+                <a routerLink="/bio" class="author-card-name">Stephen Fluin</a>
+                Head of DevRel at Buildkite, former Angular core team member, and Angular GDE.
+            </p>
+            <div class="post-follow-links" aria-label="Follow Stephen"><social-links /></div>
         </div>
+        @if (related().posts.length) {
+        <section class="related-posts" aria-labelledby="related-heading">
+            <h2 id="related-heading">{{ related().heading }}</h2>
+            <ol class="post-index">
+                @for (post of related().posts; track post.key) {
+                <li>
+                    <time [attr.datetime]="post.date">{{ post.date }}</time>
+                    <a [routerLink]="['/blog', post.id]">{{ post.title }}</a>
+                </li>
+                }
+            </ol>
+        </section>
+        }
         @if (older() || newer()) {
         <nav class="post-nav" aria-label="More posts">
             @if (older(); as older) {

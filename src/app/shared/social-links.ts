@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 
-/** Stephen's profiles, used for the header and sidebar icons and for `sameAs` in structured data */
+/** Stephen's profiles, used for the header, footer and post icons and for `sameAs` in structured data */
 export const SOCIAL_LINKS = [
     {
         name: 'Bluesky',

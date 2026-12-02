@@ -10,7 +10,7 @@ import { PageHeadService, SITE_URL } from '../shared/page-head.service';
 import { summarizeMarkdown } from '../shared/plain-text';
 import { Post, PostService } from '../shared/post.service';
 import { SocialLinksComponent } from '../shared/social-links';
-import { parseTags, tagSlug } from '../shared/post-tags';
+import { parseTags, relatedPosts, tagSlug } from '../shared/post-tags';
 import { NotFoundComponent } from '../not-found.component';
 
 const HERO_IMAGE_SIZES = '(max-width: 900px) calc(100vw - 64px), 800px';
@@ -45,6 +45,10 @@ export class BlogPostComponent {
     private readonly position = computed(() => this.postList().findIndex((post) => post.id === this.id()));
     readonly older = computed(() => (this.position() < 0 ? undefined : this.postList()[this.position() + 1]));
     readonly newer = computed(() => (this.position() < 1 ? undefined : this.postList()[this.position() - 1]));
+    /** Posts on the same topics, after the neighbours the Older/Newer links already cover */
+    readonly related = computed(() =>
+        relatedPosts(this.post() ?? { id: this.id() }, this.postList(), 3, [this.older(), this.newer()])
+    );
 
     constructor() {
         effect(() => {

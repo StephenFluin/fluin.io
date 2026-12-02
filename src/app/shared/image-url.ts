@@ -84,7 +84,6 @@ export function toAbsoluteImageUrl(path: string): string {
 
 export const IMAGE_QUALITY = {
     card: 68,
-    feature: 70,
     hero: 74,
 } as const;
 
@@ -96,9 +95,6 @@ export const ALLOWED_IMAGE_SIZES: ReadonlySet<string> = new Set([
     // home page post thumbnails
     '300x180',
     '600x360',
-    // blog sidebar featured posts
-    '240x150',
-    '480x300',
     // blog post hero, also the home page's lead post
     '800x450',
     '1200x675',

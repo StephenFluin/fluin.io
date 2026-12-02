@@ -57,10 +57,8 @@ test('responsive sets keep the aspect ratio at each width', () => {
 /** The server rejects sizes that aren't on the allow-list, which shows up as broken images */
 test('the sizes components ask for are all on the allow-list', () => {
     const requested = [
-        // post-list cards
-        { widths: [300, 600], width: 300, height: 180 },
-        // blog sidebar featured posts
-        { widths: [240, 480], width: 240, height: 150 },
+        // home page post thumbnails
+        { widths: [300], width: 300, height: 180 },
         // blog post hero
         { widths: [800, 1200], width: 1200, height: 675 },
     ];
