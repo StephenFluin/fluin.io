@@ -14,3 +14,10 @@ env:
     secret: PROJECT_INFO_UPDATE_TOKEN
     availability:
       - RUNTIME
+  # Optional: also send reads of /llms.txt and /blog/<id>.md to Google Analytics as `markdown_read` events.
+  # Create a Measurement Protocol API secret for the web stream in GA (Admin > Data streams), set it with
+  # firebase apphosting:secrets:set GA_API_SECRET, then uncomment these lines. Without it, reads are only logged.
+  # - variable: GA_API_SECRET
+  #   secret: GA_API_SECRET
+  #   availability:
+  #     - RUNTIME

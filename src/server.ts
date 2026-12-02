@@ -16,6 +16,8 @@ import { ALLOWED_IMAGE_QUALITIES, ALLOWED_IMAGE_SIZES, isOptimizableImage } from
 import { isPublished, publishedAt } from './app/shared/post-dates';
 import { createMarkdownRenderer } from './app/shared/markdown';
 import { summarizeMarkdown } from './app/shared/plain-text';
+import { llmsTxt, postMarkdown } from './app/shared/post-markdown';
+import { agentName } from './app/shared/user-agents';
 import { parseTags } from './app/shared/post-tags';
 import { isValidLinkTarget, slugProblem, type QuickLink } from './app/shared/quick-links';
 import { createProjectInfoCache } from './project-info';
@@ -505,6 +507,97 @@ app.get('/feed.xml', async (req, res) => {
     } catch (err) {
         console.error('Feed error', err);
         res.status(500).send('Unable to generate feed.');
+    }
+});
+
+/**
+ * Reads of the markdown versions (/llms.txt and /blog/<id>.md), which no analytics script can see since they aren't
+ * web pages. Each one is logged as a structured line, so Cloud Logging can count them by path and agent
+ * (filter: jsonPayload.event="markdown_read"). When GA_API_SECRET is set, each is also sent to Google Analytics as a
+ * `markdown_read` event through the Measurement Protocol.
+ */
+const GA_MEASUREMENT_ID = 'G-QMN47NKMMS';
+const GA_API_SECRET = process.env['GA_API_SECRET'];
+
+function trackMarkdownRead(req: express.Request, kind: 'llms.txt' | 'post') {
+    // HEAD requests only check that the file exists
+    if (req.method !== 'GET') {
+        return;
+    }
+    const userAgent = req.get('user-agent') ?? '';
+    const agent = agentName(userAgent);
+    console.log(
+        JSON.stringify({ severity: 'INFO', message: `markdown read: ${req.path} by ${agent}`, event: 'markdown_read', kind, path: req.path, agent, userAgent })
+    );
+
+    if (!GA_API_SECRET) {
+        return;
+    }
+    // Agents have no GA cookie. A hash of the User-Agent (never the IP) groups repeat reads by the same client software.
+    const clientId = createHash('sha256').update(userAgent).digest('hex').slice(0, 32);
+    const url = `https://www.google-analytics.com/mp/collect?measurement_id=${GA_MEASUREMENT_ID}&api_secret=${encodeURIComponent(GA_API_SECRET)}`;
+    fetch(url, {
+        method: 'POST',
+        body: JSON.stringify({
+            client_id: clientId,
+            events: [
+                {
+                    name: 'markdown_read',
+                    params: { kind, agent, page_location: `https://fluin.io${req.path}`, engagement_time_msec: 1 },
+                },
+            ],
+        }),
+    }).catch((error) => console.error('Analytics error', error));
+}
+
+/**
+ * Markdown is cheap to build from the cached posts, so the CDN passes every request through (s-maxage=0) and each
+ * read gets counted. Browsers and agents may still keep a copy for five minutes.
+ */
+const MARKDOWN_CACHE_CONTROL = 'public, max-age=300, s-maxage=0';
+
+/** llms.txt (llmstxt.org): a markdown overview of the site for AI agents, linking to each post's markdown */
+app.get('/llms.txt', async (req, res) => {
+    try {
+        const posts = publishedPosts(await getPostsFromFirebase()).map((post) => ({
+            id: post.id,
+            title: post.title,
+            date: post.date,
+            summary: summarizeMarkdown(post.body ?? ''),
+        }));
+        trackMarkdownRead(req, 'llms.txt');
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.setHeader('Cache-Control', MARKDOWN_CACHE_CONTROL);
+        res.send(llmsTxt(posts));
+    } catch (error) {
+        console.error('llms.txt error', error);
+        res.status(500).send('Unable to generate llms.txt.');
+    }
+});
+
+/** Each post as markdown at /blog/<id>.md. Anything else under /blog/ falls through to the site. */
+app.get('/blog/:file', async (req, res, next) => {
+    const id = req.params['file'].match(/^(.+)\.md$/)?.[1];
+    if (!id) {
+        next();
+        return;
+    }
+
+    try {
+        const post = VALID_POST_ID.test(id) ? await getPostFromFirebase(id) : null;
+        // An unpublished post looks the same as one that doesn't exist
+        if (!post || !isPublished(post)) {
+            res.status(404).type('text/plain').send('Post not found.');
+            return;
+        }
+        trackMarkdownRead(req, 'post');
+        res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+        res.setHeader('Cache-Control', MARKDOWN_CACHE_CONTROL);
+        res.setHeader('Link', `<https://fluin.io/blog/${id}>; rel="canonical"`);
+        res.send(postMarkdown({ ...post, id: post.id ?? id, tags: parseTags(post.tags) }));
+    } catch (error) {
+        console.error('Markdown post error', error);
+        res.status(500).type('text/plain').send('Unable to load post.');
     }
 });
 

@@ -69,6 +69,7 @@ export class BlogPostComponent {
         // Don't leave this post's preload or structured data on the next page. The next route sets its own canonical URL.
         inject(DestroyRef).onDestroy(() => {
             this.document.head.querySelector("link[data-lcp-preload='route']")?.remove();
+            this.document.head.querySelector("link[data-markdown='post']")?.remove();
             this.jsonLd.removeSchemas();
         });
     }
@@ -95,6 +96,13 @@ export class BlogPostComponent {
         );
 
         this.title.setTitle(`${post.title} | fluin.io blog`);
+        // The same post as plain markdown, for AI agents and other tools
+        this.setLink("link[data-markdown='post']", {
+            'data-markdown': 'post',
+            rel: 'alternate',
+            type: 'text/markdown',
+            href: `${url}.md`,
+        });
         this.setLink("link[data-lcp-preload='route']", {
             'data-lcp-preload': 'route',
             rel: 'preload',
