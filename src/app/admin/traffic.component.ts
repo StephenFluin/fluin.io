@@ -22,7 +22,7 @@ const CHART_DAYS = 30;
         <div class="admin-page traffic">
             <header class="toolbar">
                 <a routerLink="..">← Posts</a>
-                <h1>Markdown traffic</h1>
+                <h1>LLM Traffic</h1>
                 <p class="muted">
                     Reads of <a href="/llms.txt" target="_blank" rel="noopener">/llms.txt</a> and each post's .md version.
                     Updates live. Days and times are US Central.

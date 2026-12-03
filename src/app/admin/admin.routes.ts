@@ -45,7 +45,7 @@ export const AdminRoutes: Route[] = [
             { path: '', component: AdminComponent, title: 'Admin' },
             // Before :id, so it isn't taken for a post
             { path: 'links', component: QuickLinksComponent, title: 'Quick links' },
-            { path: 'traffic', component: TrafficComponent, title: 'Markdown traffic' },
+            { path: 'traffic', component: TrafficComponent, title: 'LLM Traffic' },
             {
                 path: ':id',
                 component: EditPostComponent,
