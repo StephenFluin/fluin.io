@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import {
     MARKDOWN_READS_PATH,
     agentTotals,
+    dateTimeKey,
     lastDays,
     topAgent,
     type MarkdownReads,
@@ -23,7 +24,7 @@ const CHART_DAYS = 30;
                 <h1>Markdown traffic</h1>
                 <p class="muted">
                     Reads of <a href="/llms.txt" target="_blank" rel="noopener">/llms.txt</a> and each post's .md version,
-                    by the agent that asked. Updates live. Days are in UTC.
+                    by the agent that asked. Updates live. Days and times are US Central.
                 </p>
             </header>
 
@@ -105,7 +106,7 @@ const CHART_DAYS = 30;
                                     <th scope="col">Page</th>
                                     <th scope="col" class="number">Reads</th>
                                     <th scope="col">Top agent</th>
-                                    <th scope="col">Last read (UTC)</th>
+                                    <th scope="col">Last read (CT)</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -265,7 +266,7 @@ export class TrafficComponent {
             url,
             counts,
             topAgent: topAgent(counts),
-            lastRead: counts.lastRead ? new Date(counts.lastRead).toISOString().slice(0, 16).replace('T', ' ') : '–',
+            lastRead: counts.lastRead ? dateTimeKey(new Date(counts.lastRead)) : '–',
         });
         const rows = Object.entries(reads?.posts ?? {}).map(([id, counts]) =>
             row(id, titles.get(id) ?? id, `/blog/${id}.md`, counts)

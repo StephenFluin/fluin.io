@@ -6,10 +6,13 @@
  * markdownReads/
  *   llms/              { total, lastRead, agents: { <agent>: count } }
  *   posts/<post id>/   { total, lastRead, agents: { <agent>: count } }
- *   days/<YYYY-MM-DD>/ { total, agents: { <agent>: count } }
+ *   days/<YYYY-MM-DD>/ { total, agents: { <agent>: count } }   (day in REPORT_TIME_ZONE)
  */
 
 export const MARKDOWN_READS_PATH = 'markdownReads';
+
+/** Days are counted and times are shown in this zone */
+export const REPORT_TIME_ZONE = 'America/Chicago';
 
 export type MarkdownReadTarget = { kind: 'llms.txt' } | { kind: 'post'; id: string };
 
@@ -41,10 +44,29 @@ export function readCountPaths(target: MarkdownReadTarget, agent: string, day: s
     };
 }
 
-/** The last `count` days as YYYY-MM-DD (UTC), oldest first, ending with the day of `now` */
-export function lastDays(now: Date, count: number): string[] {
+function zonedParts(date: Date, timeZone: string, options: Intl.DateTimeFormatOptions) {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', ...options }).formatToParts(date);
+    return Object.fromEntries(parts.map((part) => [part.type, part.value]));
+}
+
+/** The calendar day of `date` in `timeZone`, as YYYY-MM-DD */
+export function dayKey(date: Date, timeZone = REPORT_TIME_ZONE) {
+    const { year, month, day } = zonedParts(date, timeZone, { year: 'numeric', month: '2-digit', day: '2-digit' });
+    return `${year}-${month}-${day}`;
+}
+
+/** `date` in `timeZone` as YYYY-MM-DD HH:mm */
+export function dateTimeKey(date: Date, timeZone = REPORT_TIME_ZONE) {
+    const { hour, minute } = zonedParts(date, timeZone, { hour: '2-digit', minute: '2-digit' });
+    return `${dayKey(date, timeZone)} ${hour}:${minute}`;
+}
+
+/** The last `count` days as YYYY-MM-DD in `timeZone`, oldest first, ending with the day of `now` */
+export function lastDays(now: Date, count: number, timeZone = REPORT_TIME_ZONE): string[] {
+    // Step back through calendar days from today's date there; plain UTC date math, so DST changes don't matter
+    const today = new Date(`${dayKey(now, timeZone)}T00:00:00Z`);
     return Array.from({ length: count }, (_, index) => {
-        const day = new Date(now);
+        const day = new Date(today);
         day.setUTCDate(day.getUTCDate() - (count - 1 - index));
         return day.toISOString().slice(0, 10);
     });

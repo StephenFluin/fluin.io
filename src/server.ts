@@ -18,7 +18,7 @@ import { createMarkdownRenderer } from './app/shared/markdown';
 import { summarizeMarkdown } from './app/shared/plain-text';
 import { llmsTxt, postMarkdown } from './app/shared/post-markdown';
 import { agentName } from './app/shared/user-agents';
-import { MARKDOWN_READS_PATH, readCountPaths, type MarkdownReadTarget } from './app/shared/markdown-reads';
+import { MARKDOWN_READS_PATH, dayKey, readCountPaths, type MarkdownReadTarget } from './app/shared/markdown-reads';
 import { parseTags } from './app/shared/post-tags';
 import { isValidLinkTarget, slugProblem, type QuickLink } from './app/shared/quick-links';
 import { createProjectInfoCache } from './project-info';
@@ -532,13 +532,15 @@ function trackMarkdownRead(req: express.Request, target: MarkdownReadTarget) {
     }
     const userAgent = req.get('user-agent') ?? '';
     const agent = agentName(userAgent);
+    // App Hosting's CDN reaches Cloud Run with "User-Agent: Google". Log which headers do arrive, to find the client's.
+    const headerNames = userAgent === 'Google' ? Object.keys(req.headers).sort() : undefined;
     console.log(
-        JSON.stringify({ severity: 'INFO', message: `markdown read: ${req.path} by ${agent}`, event: 'markdown_read', kind, path: req.path, agent, userAgent })
+        JSON.stringify({ severity: 'INFO', message: `markdown read: ${req.path} by ${agent}`, event: 'markdown_read', kind, path: req.path, agent, userAgent, headerNames })
     );
 
     if (markdownReadsRef) {
         // One multi-path update, so the post, agent and day counts move together
-        const paths = readCountPaths(target, agent, new Date().toISOString().slice(0, 10));
+        const paths = readCountPaths(target, agent, dayKey(new Date()));
         const changes: Record<string, unknown> = { [paths.lastRead]: ServerValue.TIMESTAMP };
         for (const path of paths.increment) {
             changes[path] = ServerValue.increment(1);
