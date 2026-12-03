@@ -8,6 +8,10 @@ test('AI crawlers and assistants are named', () => {
     assert.equal(agentName('Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)'), 'ClaudeBot');
     assert.equal(agentName('Mozilla/5.0 (compatible; Claude-User/1.0; +Claude-User@anthropic.com)'), 'Claude-User');
     assert.equal(agentName('Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)'), 'Bingbot');
+    assert.equal(
+        agentName('Mozilla/5.0 (Macintosh) Chrome/145.0.0.0 Safari/537.36 (compatible; meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler))'),
+        'Meta-WebIndexer'
+    );
 });
 
 test('plain HTTP clients are named', () => {

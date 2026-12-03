@@ -3,16 +3,25 @@
  * on every read; the admin traffic page reads them. Dependency-free, so the server, the admin and Node's test runner
  * can all load it.
  *
+ * App Hosting's CDN replaces every User-Agent with "Google" before a request reaches the server, so the server counts
+ * each read under the agent `unknown`. Only App Hosting's request logs keep the real User-Agent: "Pull data" on the
+ * traffic page reads them and moves each logged read from `unknown` to its agent (`enrichReads`).
+ *
  * markdownReads/
  *   llms/              { total, lastRead, agents: { <agent>: count } }
  *   posts/<post id>/   { total, lastRead, agents: { <agent>: count } }
  *   days/<YYYY-MM-DD>/ { total, agents: { <agent>: count } }   (day in REPORT_TIME_ZONE)
+ *   enrichedThrough    timestamp of the newest request log entry applied (RFC 3339, from Cloud Logging)
+ *   enrichedAt         when "Pull data" last ran (milliseconds since the epoch)
  */
 
 export const MARKDOWN_READS_PATH = 'markdownReads';
 
 /** Days are counted and times are shown in this zone */
 export const REPORT_TIME_ZONE = 'America/Chicago';
+
+/** The agent every read is counted under until "Pull data" matches it to a request log entry */
+export const UNKNOWN_AGENT = 'unknown';
 
 export type MarkdownReadTarget = { kind: 'llms.txt' } | { kind: 'post'; id: string };
 
@@ -27,6 +36,8 @@ export interface MarkdownReads {
     llms?: ReadCounts;
     posts?: Record<string, ReadCounts>;
     days?: Record<string, ReadCounts>;
+    enrichedThrough?: string;
+    enrichedAt?: number;
 }
 
 /** Realtime db keys can't contain . $ # [ ] or / */
@@ -34,9 +45,29 @@ export function dbKey(text: string) {
     return text.replace(/[.$#[\]/]/g, '-') || 'unknown';
 }
 
+/** What a request path reads, or null if it isn't /llms.txt or /blog/<id>.md */
+export function markdownReadTarget(path: string): MarkdownReadTarget | null {
+    if (path === '/llms.txt') {
+        return { kind: 'llms.txt' };
+    }
+    const id = path.match(/^\/blog\/([^/]+)\.md$/)?.[1];
+    if (!id) {
+        return null;
+    }
+    try {
+        return { kind: 'post', id: decodeURIComponent(id) };
+    } catch {
+        return null;
+    }
+}
+
+function targetBase(target: MarkdownReadTarget) {
+    return target.kind === 'llms.txt' ? 'llms' : `posts/${dbKey(target.id)}`;
+}
+
 /** Paths under markdownReads to add one to for a read, and the path to stamp with its time */
 export function readCountPaths(target: MarkdownReadTarget, agent: string, day: string) {
-    const base = target.kind === 'llms.txt' ? 'llms' : `posts/${dbKey(target.id)}`;
+    const base = targetBase(target);
     const agentKey = dbKey(agent);
     return {
         increment: [`${base}/total`, `${base}/agents/${agentKey}`, `days/${day}/total`, `days/${day}/agents/${agentKey}`],
@@ -86,4 +117,69 @@ export function agentTotals(reads: MarkdownReads): { agent: string; count: numbe
 /** The agent with the most reads in `counts`, if any */
 export function topAgent(counts: ReadCounts | undefined): string | undefined {
     return Object.entries(counts?.agents ?? {}).sort(([, a], [, b]) => b - a)[0]?.[0];
+}
+
+/** A read found in App Hosting's request logs */
+export interface LoggedRead {
+    target: MarkdownReadTarget;
+    agent: string;
+    /** Day of the read in REPORT_TIME_ZONE */
+    day: string;
+}
+
+/**
+ * Before reads were counted as `unknown`, the server named them from the User-Agent it saw, which was always the
+ * CDN's "Google" and so always came out as `other`. Those are unknown too.
+ */
+function relabelLegacyAgents(counts: ReadCounts | undefined) {
+    const other = counts?.agents?.['other'];
+    if (counts?.agents && other) {
+        counts.agents[UNKNOWN_AGENT] = (counts.agents[UNKNOWN_AGENT] ?? 0) + other;
+        delete counts.agents['other'];
+    }
+}
+
+/** Move one read from `unknown` to `agent`. False if there's no unknown read left to move. */
+function moveFromUnknown(counts: ReadCounts | undefined, agent: string) {
+    const agents = counts?.agents;
+    if (!agents || !agents[UNKNOWN_AGENT]) {
+        return false;
+    }
+    agents[UNKNOWN_AGENT] -= 1;
+    if (!agents[UNKNOWN_AGENT]) {
+        delete agents[UNKNOWN_AGENT];
+    }
+    const key = dbKey(agent);
+    agents[key] = (agents[key] ?? 0) + 1;
+    return true;
+}
+
+/**
+ * Give logged reads their agents: each one moves a count from `unknown` to its agent, on its page and on its day.
+ * Totals never change, since the server already counted every read. A logged read with no unknown read left to claim
+ * on its page (say, from before counting began) is skipped. Returns a changed copy of `reads`.
+ */
+export function enrichReads(reads: MarkdownReads, logged: LoggedRead[], options: { relabelLegacy: boolean }) {
+    const result: MarkdownReads = structuredClone(reads);
+    if (options.relabelLegacy) {
+        for (const counts of [result.llms, ...Object.values(result.posts ?? {}), ...Object.values(result.days ?? {})]) {
+            relabelLegacyAgents(counts);
+        }
+    }
+    let enriched = 0;
+    for (const read of logged) {
+        const page = read.target.kind === 'llms.txt' ? result.llms : result.posts?.[dbKey(read.target.id)];
+        if (!moveFromUnknown(page, read.agent)) {
+            continue;
+        }
+        enriched++;
+        // The server and the log can disagree on the day for a read right at midnight; the page still counts it
+        moveFromUnknown(result.days?.[read.day], read.agent);
+    }
+    return { reads: result, enriched, skipped: logged.length - enriched };
+}
+
+/** Reads still counted as `unknown` across all pages */
+export function unknownReads(reads: MarkdownReads) {
+    return [reads.llms, ...Object.values(reads.posts ?? {})].reduce((sum, counts) => sum + (counts?.agents?.[UNKNOWN_AGENT] ?? 0), 0);
 }

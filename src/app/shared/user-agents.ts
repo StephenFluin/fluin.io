@@ -20,6 +20,7 @@ const KNOWN_AGENTS: [token: string, name: string][] = [
     ['Applebot', 'Applebot'],
     ['DuckAssistBot', 'DuckAssistBot'],
     ['meta-externalagent', 'Meta-ExternalAgent'],
+    ['meta-webindexer', 'Meta-WebIndexer'],
     ['Amazonbot', 'Amazonbot'],
     ['Bytespider', 'Bytespider'],
     ['CCBot', 'CCBot'],

@@ -11,30 +11,47 @@ import compression from 'compression';
 import sharp from 'sharp';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getStorage } from 'firebase-admin/storage';
+import { getAuth } from 'firebase-admin/auth';
 import { getDatabaseWithUrl, ServerValue, type Reference } from 'firebase-admin/database';
 import { ALLOWED_IMAGE_QUALITIES, ALLOWED_IMAGE_SIZES, isOptimizableImage } from './app/shared/image-url';
 import { isPublished, publishedAt } from './app/shared/post-dates';
 import { createMarkdownRenderer } from './app/shared/markdown';
 import { summarizeMarkdown } from './app/shared/plain-text';
 import { llmsTxt, postMarkdown } from './app/shared/post-markdown';
-import { agentName } from './app/shared/user-agents';
-import { MARKDOWN_READS_PATH, dayKey, readCountPaths, type MarkdownReadTarget } from './app/shared/markdown-reads';
+import {
+    MARKDOWN_READS_PATH,
+    UNKNOWN_AGENT,
+    dayKey,
+    enrichReads,
+    readCountPaths,
+    unknownReads,
+    type MarkdownReadTarget,
+    type MarkdownReads,
+} from './app/shared/markdown-reads';
+import { loggedMarkdownReads } from './markdown-read-logs';
 import { parseTags } from './app/shared/post-tags';
 import { isValidLinkTarget, slugProblem, type QuickLink } from './app/shared/quick-links';
 import { createProjectInfoCache } from './project-info';
+
+/** The one account allowed into the admin (matches database.rules.json and the admin's AuthService) */
+const ADMIN_UID = 'uFgljRJxq9Th4bkTIaDsQFwJuhJ2';
 
 // Initialize firebase-admin once (uses Application Default Credentials in App Hosting / Cloud Run).
 let cacheBucket: ReturnType<ReturnType<typeof getStorage>['bucket']> | null = null;
 let projectInfoRef: Reference | null = null;
 let markdownReadsRef: Reference | null = null;
+let markdownReadsAdminRef: Reference | null = null;
 try {
-    if (!getApps().length) initializeApp();
+    // The project ID lets verifyIdToken work outside Google Cloud too; credentials still come from ADC
+    if (!getApps().length) initializeApp({ projectId: 'fluindotio-website-93127' });
     cacheBucket = getStorage().bucket('fluindotio-website-93127.appspot.com');
     // The admin SDK bypasses database rules; _cache has no public read rule so it stays private
     const database = getDatabaseWithUrl('https://fluindotio-website-93127.firebaseio.com');
     projectInfoRef = database.ref('_cache/projectInfo');
     // Only count reads in production (Cloud Run sets K_SERVICE), so local testing doesn't add to the real numbers
     markdownReadsRef = process.env['K_SERVICE'] ? database.ref(MARKDOWN_READS_PATH) : null;
+    // For "Pull data" in the admin, which only runs when the admin asks
+    markdownReadsAdminRef = database.ref(MARKDOWN_READS_PATH);
 } catch (e) {
     console.warn('firebase-admin init failed — image and project info caches disabled', e);
 }
@@ -530,13 +547,11 @@ function trackMarkdownRead(req: express.Request, target: MarkdownReadTarget) {
     if (req.method !== 'GET') {
         return;
     }
+    // App Hosting's CDN replaces the client's User-Agent with "Google" and forwards it in no other header, so the
+    // agent is unknown here. "Pull data" on the admin traffic page fills it in later from App Hosting's request logs.
     const userAgent = req.get('user-agent') ?? '';
-    const agent = agentName(userAgent);
-    // App Hosting's CDN reaches Cloud Run with "User-Agent: Google". Log which headers do arrive, to find the client's.
-    const headerNames = userAgent === 'Google' ? Object.keys(req.headers).sort() : undefined;
-    console.log(
-        JSON.stringify({ severity: 'INFO', message: `markdown read: ${req.path} by ${agent}`, event: 'markdown_read', kind, path: req.path, agent, userAgent, headerNames })
-    );
+    const agent = UNKNOWN_AGENT;
+    console.log(JSON.stringify({ severity: 'INFO', message: `markdown read: ${req.path}`, event: 'markdown_read', kind, path: req.path }));
 
     if (markdownReadsRef) {
         // One multi-path update, so the post, agent and day counts move together
@@ -616,6 +631,68 @@ app.get('/blog/:file', async (req, res, next) => {
     } catch (error) {
         console.error('Markdown post error', error);
         res.status(500).type('text/plain').send('Unable to load post.');
+    }
+});
+
+/** Whether the request carries a Firebase ID token for the admin account */
+async function isAdminRequest(req: express.Request) {
+    const token = req.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
+    if (!token) {
+        return false;
+    }
+    try {
+        return (await getAuth().verifyIdToken(token)).uid === ADMIN_UID;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * "Pull data" on the admin traffic page: read App Hosting's request logs since the last pull and move each logged read
+ * from the `unknown` agent to its real one (see enrichReads). Runs in a transaction, since the server keeps adding
+ * reads while it works.
+ */
+app.post('/api/admin/markdown-reads/enrich', async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (!(await isAdminRequest(req))) {
+        res.status(403).type('text/plain').send('Admins only.');
+        return;
+    }
+    if (!markdownReadsAdminRef) {
+        res.status(503).type('text/plain').send('The database is unavailable.');
+        return;
+    }
+    try {
+        const start = await markdownReadsAdminRef.child('enrichedThrough').get();
+        const since: string | undefined = start.val() ?? undefined;
+        const logged = await loggedMarkdownReads(since);
+        let enriched = 0;
+        let skipped = 0;
+        let unknown = 0;
+        const result = await markdownReadsAdminRef.transaction((current: MarkdownReads | null) => {
+            // The first call can come before the data has loaded. Returning null then makes the database run this
+            // again with the real data (or, if there really are no reads yet, leaves it empty).
+            if (current === null) {
+                return null;
+            }
+            // Another pull got here first; leave it to that one
+            if ((current.enrichedThrough ?? undefined) !== since) {
+                return undefined;
+            }
+            const next = enrichReads(current, logged.reads, { relabelLegacy: !since });
+            enriched = next.enriched;
+            skipped = next.skipped;
+            unknown = unknownReads(next.reads);
+            return { ...next.reads, enrichedThrough: logged.through ?? null, enrichedAt: Date.now() };
+        });
+        if (!result.committed) {
+            res.status(409).type('text/plain').send('Another pull is already running. Try again in a moment.');
+            return;
+        }
+        res.json({ logged: logged.reads.length, enriched, skipped, unknown, complete: logged.complete });
+    } catch (error) {
+        console.error('Markdown read enrich error', error);
+        res.status(502).type('text/plain').send(error instanceof Error ? error.message : 'Unable to read the request logs.');
     }
 });
 

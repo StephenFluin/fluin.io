@@ -7,6 +7,7 @@ import {
     dateTimeKey,
     lastDays,
     topAgent,
+    unknownReads,
     type MarkdownReads,
     type ReadCounts,
 } from '../shared/markdown-reads';
@@ -23,9 +24,28 @@ const CHART_DAYS = 30;
                 <a routerLink="..">← Posts</a>
                 <h1>Markdown traffic</h1>
                 <p class="muted">
-                    Reads of <a href="/llms.txt" target="_blank" rel="noopener">/llms.txt</a> and each post's .md version,
-                    by the agent that asked. Updates live. Days and times are US Central.
+                    Reads of <a href="/llms.txt" target="_blank" rel="noopener">/llms.txt</a> and each post's .md version.
+                    Updates live. Days and times are US Central.
                 </p>
+                <p class="muted">
+                    Reads are counted as they happen, but the agent stays <code>unknown</code> because App Hosting's CDN
+                    hides it from the server. Pull data matches reads to App Hosting's request logs (kept 30 days) to fill
+                    in the agent.
+                </p>
+                <div class="pull">
+                    <button type="button" (click)="pull()" [disabled]="pulling()">
+                        {{ pulling() ? 'Pulling...' : 'Pull data' }}
+                    </button>
+                    <span class="muted" role="status">
+                        @if (pullMessage(); as message) {
+                            {{ message }}
+                        } @else if (reads()?.enrichedAt; as enrichedAt) {
+                            Last pulled {{ formatTime(enrichedAt) }}.
+                        } @else {
+                            Never pulled.
+                        }
+                    </span>
+                </div>
             </header>
 
             @if (error(); as error) {
@@ -56,6 +76,10 @@ const CHART_DAYS = 30;
                     <div>
                         <dt>llms.txt</dt>
                         <dd>{{ reads()?.llms?.total ?? 0 }}</dd>
+                    </div>
+                    <div>
+                        <dt>Agent unknown</dt>
+                        <dd>{{ unknown() }}</dd>
                     </div>
                 </dl>
 
@@ -149,6 +173,13 @@ const CHART_DAYS = 30;
         .error {
             color: #b42318;
         }
+        .pull {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px 16px;
+            margin-top: 8px;
+        }
         .totals {
             display: flex;
             flex-wrap: wrap;
@@ -235,6 +266,11 @@ export class TrafficComponent {
     /** undefined while loading, null when nothing has been counted yet */
     readonly reads = signal<MarkdownReads | null | undefined>(undefined);
     readonly error = signal<string | null>(null);
+    readonly pulling = signal(false);
+    readonly pullMessage = signal<string | null>(null);
+    private readonly firebase = inject(FirebaseService);
+
+    readonly unknown = computed(() => unknownReads(this.reads() ?? {}));
 
     readonly allTime = computed(() => {
         const reads = this.reads();
@@ -266,7 +302,7 @@ export class TrafficComponent {
             url,
             counts,
             topAgent: topAgent(counts),
-            lastRead: counts.lastRead ? dateTimeKey(new Date(counts.lastRead)) : '–',
+            lastRead: counts.lastRead ? this.formatTime(counts.lastRead) : '–',
         });
         const rows = Object.entries(reads?.posts ?? {}).map(([id, counts]) =>
             row(id, titles.get(id) ?? id, `/blog/${id}.md`, counts)
@@ -277,8 +313,46 @@ export class TrafficComponent {
         return rows.sort((a, b) => (b.counts.total ?? 0) - (a.counts.total ?? 0));
     });
 
+    formatTime(milliseconds: number) {
+        return dateTimeKey(new Date(milliseconds));
+    }
+
+    /** Fill in agents from App Hosting's request logs; the counts update live once the server writes them */
+    async pull() {
+        this.pulling.set(true);
+        this.pullMessage.set(null);
+        try {
+            const token = await this.firebase.auth.currentUser?.getIdToken();
+            if (!token) {
+                throw new Error('sign in again');
+            }
+            const response = await fetch('/api/admin/markdown-reads/enrich', {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!response.ok) {
+                throw new Error((await response.text()) || `the server returned ${response.status}`);
+            }
+            const result: { logged: number; enriched: number; skipped: number; unknown: number; complete: boolean } =
+                await response.json();
+            const parts = [`Found ${result.logged} new reads in the logs, ${result.enriched} matched.`];
+            if (result.skipped) {
+                parts.push(`${result.skipped} had no unknown read to match.`);
+            }
+            parts.push(`${result.unknown} still unknown.`);
+            if (!result.complete) {
+                parts.push('More to go: pull again.');
+            }
+            this.pullMessage.set(parts.join(' '));
+        } catch (error) {
+            this.pullMessage.set(`Couldn't pull data: ${error instanceof Error ? error.message : error}`);
+        } finally {
+            this.pulling.set(false);
+        }
+    }
+
     constructor() {
-        const stop = inject(FirebaseService).watch<MarkdownReads>(
+        const stop = this.firebase.watch<MarkdownReads>(
             MARKDOWN_READS_PATH,
             (value) => this.reads.set(value),
             (error) => this.error.set(error.message)
