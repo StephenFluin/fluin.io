@@ -6,7 +6,7 @@ import { EditPostComponent } from './edit-post.component';
 import { QuickLinksComponent } from './quick-links.component';
 import { TrafficComponent } from './traffic.component';
 
-import { FirebaseApp, initializeApp } from 'firebase/app';
+import { FirebaseApp, getApps, initializeApp } from 'firebase/app';
 
 import { InjectionToken } from '@angular/core';
 import { AuthService } from './shared/auth.service';
@@ -26,12 +26,15 @@ export const AdminRoutes: Route[] = [
             {
                 provide: FIREBASE_APP,
                 useFactory: () => {
-                    return initializeApp({
-                        apiKey: 'AIzaSyAJawulOMYRp0eXjMHLqiffzuS9tToCfAI',
-                        authDomain: 'fluindotio-website-93127.firebaseapp.com',
-                        databaseURL: 'https://fluindotio-website-93127.firebaseio.com',
-                        storageBucket: 'fluindotio-website-93127.appspot.com',
-                    });
+                    return (
+                        getApps()[0] ??
+                        initializeApp({
+                            apiKey: 'AIzaSyAJawulOMYRp0eXjMHLqiffzuS9tToCfAI',
+                            authDomain: 'fluindotio-website-93127.firebaseapp.com',
+                            databaseURL: 'https://fluindotio-website-93127.firebaseio.com',
+                            storageBucket: 'fluindotio-website-93127.appspot.com',
+                        })
+                    );
                 },
             },
             FirebaseService,

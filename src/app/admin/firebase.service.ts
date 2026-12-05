@@ -4,9 +4,7 @@ import { ref as dbRef, get, getDatabase, onValue, push, remove, set, update } fr
 import { getDownloadURL, getStorage, ref as storageRef, uploadBytes } from 'firebase/storage';
 import { FIREBASE_APP } from './admin.routes';
 
-@Injectable({
-    providedIn: 'root',
-})
+@Injectable()
 export class FirebaseService {
     fbApp = inject(FIREBASE_APP);
     db = getDatabase(this.fbApp);

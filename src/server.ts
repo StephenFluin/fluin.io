@@ -69,6 +69,9 @@ try {
 const memCache = new Map<string, { buf: Buffer; type: string }>();
 const MEM_CACHE_MAX = 100;
 const knownInStorage = new Set<string>();
+const imageInFlight = new Map<string, Promise<{ buf: Buffer; cacheStatus: string }>>();
+const FETCH_TIMEOUT_MS = 10_000;
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 
 function imageCacheKey(url: string, w: number, h: number | undefined, q: number, fit: string, fmt: string) {
     return `${w}|${h ?? ''}|${q}|${fit}|${fmt}|${url}`;
@@ -91,6 +94,7 @@ app.use((_req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   next();
 });
 app.use(compression());
@@ -162,6 +166,7 @@ interface PostsCache {
     timestamp: number;
 }
 let postsCache: PostsCache | null = null;
+let postsInFlight: Promise<Record<string, StoredPost>> | null = null;
 const CACHE_TTL_MS = 60 * 1000;
 
 async function getPostsFromFirebase(): Promise<Record<string, StoredPost>> {
@@ -170,14 +175,20 @@ async function getPostsFromFirebase(): Promise<Record<string, StoredPost>> {
         return postsCache.data;
     }
 
-    const response = await fetch(POSTS_URL);
-    if (!response.ok) {
-        throw new Error(`Firebase returned ${response.status}`);
-    }
+    postsInFlight ??= (async () => {
+        const response = await fetch(POSTS_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+        if (!response.ok) {
+            throw new Error(`Firebase returned ${response.status}`);
+        }
 
-    const data = await response.json();
-    postsCache = { data, timestamp: now };
-    return data;
+        const data = (await response.json()) ?? {};
+        postsCache = { data, timestamp: Date.now() };
+        return data;
+    })().finally(() => {
+        postsInFlight = null;
+    });
+
+    return postsInFlight;
 }
 
 /**
@@ -194,7 +205,7 @@ async function getPostFromFirebase(id: string): Promise<StoredPost | null> {
         return posts[id];
     }
 
-    const response = await fetch(POST_URL(id));
+    const response = await fetch(POST_URL(id), { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!response.ok) {
         throw new Error(`Firebase returned ${response.status}`);
     }
@@ -327,9 +338,11 @@ app.get('/api/image', async (req, res) => {
 
     const cacheKey = imageCacheKey(source, width, height, quality, fit, format);
 
-    // ── L1: in-memory cache ──────────────────────────────────────────────────
+    // ── L1: in-memory LRU cache ──────────────────────────────────────────────
     const cached = memCache.get(cacheKey);
     if (cached) {
+        memCache.delete(cacheKey);
+        memCache.set(cacheKey, cached);
         res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, stale-while-revalidate=604800');
         res.setHeader('Content-Type', cached.type);
         res.setHeader('Vary', 'Accept');
@@ -340,58 +353,41 @@ app.get('/api/image', async (req, res) => {
 
     const storagePath = imageCachePath(source, width, height, quality, fit, format);
 
-    function serveBuffer(buf: Buffer) {
-        // Populate L1
-        if (memCache.size >= MEM_CACHE_MAX) {
-            memCache.delete(memCache.keys().next().value!);
+    async function loadOrProcess(): Promise<{ buf: Buffer; cacheStatus: string }> {
+        // ── L2: Firebase Storage cache ──────────────────────────────────────
+        if (cacheBucket) {
+            const wasKnown = knownInStorage.has(cacheKey);
+            try {
+                const [buf] = await cacheBucket.file(storagePath).download();
+                knownInStorage.add(cacheKey);
+                return { buf, cacheStatus: wasKnown ? 'HIT-STORAGE' : 'HIT-STORAGE-COLD' };
+            } catch {
+                // Not in Storage yet (or removed) — fall through to process.
+                knownInStorage.delete(cacheKey);
+            }
         }
-        memCache.set(cacheKey, { buf, type: contentType });
 
-        res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, stale-while-revalidate=604800');
-        res.setHeader('Content-Type', contentType);
-        res.setHeader('Vary', 'Accept');
-        res.send(buf);
-    }
-
-    // ── L2: Firebase Storage cache ──────────────────────────────────────────
-    if (cacheBucket && knownInStorage.has(cacheKey)) {
-        // We know it's in Storage from an earlier request this instance.
-        try {
-            const [buf] = await cacheBucket.file(storagePath).download();
-            res.setHeader('X-Cache', 'HIT-STORAGE');
-            serveBuffer(buf);
-            return;
-        } catch {
-            // Storage miss despite being in the set — fall through to re-process.
-            knownInStorage.delete(cacheKey);
-        }
-    }
-
-    // ── L2 cold-start check ─────────────────────────────────────────────────
-    if (cacheBucket && !knownInStorage.has(cacheKey)) {
-        try {
-            const [buf] = await cacheBucket.file(storagePath).download();
-            knownInStorage.add(cacheKey);
-            res.setHeader('X-Cache', 'HIT-STORAGE-COLD');
-            serveBuffer(buf);
-            return;
-        } catch {
-            // Not in Storage yet — fall through to process.
-        }
-    }
-
-    // ── Process from source ─────────────────────────────────────────────────
-    try {
+        // ── Process from source ─────────────────────────────────────────────
         const response = await fetch(remoteUrl, {
             headers: { Accept: 'image/avif,image/webp,image/*,*/*;q=0.8' },
+            redirect: 'error',
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
 
         if (!response.ok) {
-            res.status(502).send('Unable to fetch image.');
-            return;
+            throw Object.assign(new Error(`Upstream returned ${response.status}`), { statusCode: 502 });
+        }
+
+        const declaredLength = Number(response.headers.get('content-length'));
+        if (Number.isFinite(declaredLength) && declaredLength > MAX_IMAGE_BYTES) {
+            throw Object.assign(new Error('Image exceeds maximum allowed size.'), { statusCode: 413 });
         }
 
         const arrayBuffer = await response.arrayBuffer();
+        if (arrayBuffer.byteLength > MAX_IMAGE_BYTES) {
+            throw Object.assign(new Error('Image exceeds maximum allowed size.'), { statusCode: 413 });
+        }
+
         const pipeline = sharp(Buffer.from(arrayBuffer), { failOn: 'none' })
             .rotate()
             .resize({ width, height, fit, withoutEnlargement: true });
@@ -413,9 +409,40 @@ app.get('/api/image', async (req, res) => {
                 .catch((err) => console.error('Image cache write failed', err));
         }
 
-        res.setHeader('X-Cache', 'MISS');
-        serveBuffer(output);
+        return { buf: output, cacheStatus: 'MISS' };
+    }
+
+    // Coalesce concurrent requests for the same variant so we only download or encode once
+    let pending = imageInFlight.get(cacheKey);
+    if (!pending) {
+        pending = loadOrProcess().finally(() => imageInFlight.delete(cacheKey));
+        imageInFlight.set(cacheKey, pending);
+    }
+
+    try {
+        const { buf, cacheStatus } = await pending;
+        // Populate L1
+        if (memCache.size >= MEM_CACHE_MAX) {
+            memCache.delete(memCache.keys().next().value!);
+        }
+        memCache.set(cacheKey, { buf, type: contentType });
+
+        res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, stale-while-revalidate=604800');
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Vary', 'Accept');
+        res.setHeader('X-Cache', cacheStatus);
+        res.send(buf);
     } catch (error) {
+        const statusCode =
+            typeof error === 'object' && error !== null && 'statusCode' in error ? Number(error.statusCode) : 500;
+        if (statusCode === 413) {
+            res.status(413).send('Image too large.');
+            return;
+        }
+        if (statusCode === 502) {
+            res.status(502).send('Unable to fetch image.');
+            return;
+        }
         console.error('Image proxy error', error);
         res.status(500).send('Unable to optimize image.');
     }
@@ -700,6 +727,7 @@ const LINKS_URL = 'https://fluindotio-website-93127.firebaseio.com/links.json';
 /** Short, so a link changed in the admin takes effect within a minute */
 const LINKS_TTL_MS = 30 * 1000;
 let linksCache: { data: Record<string, QuickLink>; timestamp: number } | null = null;
+let linksInFlight: Promise<Record<string, QuickLink>> | null = null;
 
 async function getLinksFromFirebase(): Promise<Record<string, QuickLink>> {
     const now = Date.now();
@@ -707,14 +735,20 @@ async function getLinksFromFirebase(): Promise<Record<string, QuickLink>> {
         return linksCache.data;
     }
 
-    const response = await fetch(LINKS_URL);
-    if (!response.ok) {
-        throw new Error(`Firebase returned ${response.status}`);
-    }
+    linksInFlight ??= (async () => {
+        const response = await fetch(LINKS_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+        if (!response.ok) {
+            throw new Error(`Firebase returned ${response.status}`);
+        }
 
-    const data = (await response.json()) ?? {};
-    linksCache = { data, timestamp: now };
-    return data;
+        const data = (await response.json()) ?? {};
+        linksCache = { data, timestamp: Date.now() };
+        return data;
+    })().finally(() => {
+        linksInFlight = null;
+    });
+
+    return linksInFlight;
 }
 
 /** Quick links managed in the admin, like fluin.io/meet. Anything that isn't one falls through to the site. */

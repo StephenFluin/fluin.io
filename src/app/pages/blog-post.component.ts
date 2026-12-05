@@ -30,7 +30,7 @@ export class BlogPostComponent {
     readonly id = input.required<string>();
 
     /** The full post, including its rendered body, fetched individually so list views stay lightweight */
-    private readonly postResource = httpResource<Post>(() => `/api/posts/${this.id()}`);
+    private readonly postResource = httpResource<Post>(() => `/api/posts/${encodeURIComponent(this.id())}`);
     readonly post = computed(() => (this.postResource.hasValue() ? this.postResource.value() : undefined));
     /** /api/posts/:id returned a 404: there's no published post with this slug */
     readonly postMissing = computed(() => this.postResource.statusCode() === 404);

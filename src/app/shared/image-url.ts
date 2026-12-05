@@ -13,6 +13,7 @@ export function isOptimizableImage(src: string): boolean {
     try {
         const url = new URL(src);
         return (
+            url.protocol === 'https:' &&
             url.hostname === 'firebasestorage.googleapis.com' &&
             url.pathname.startsWith('/v0/b/fluindotio-website-93127.appspot.com/')
         );

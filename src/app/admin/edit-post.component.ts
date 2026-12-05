@@ -153,9 +153,11 @@ export class EditPostComponent {
     }
 
     onKey(event: KeyboardEvent, post: Post) {
-        if ((event.ctrlKey || event.metaKey) && event.key === 's') {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
             event.preventDefault();
-            this.save(post, false);
+            if (!this.saving()) {
+                this.save(post, false);
+            }
         }
     }
 

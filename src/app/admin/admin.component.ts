@@ -177,7 +177,7 @@ export class AdminComponent {
     filteredPosts = computed(() => {
         const terms = this.query().toLowerCase().split(/\s+/).filter(Boolean);
         return this.sortedPosts().filter((post) => {
-            const text = `${post.title} ${post.key} ${post.date}`.toLowerCase();
+            const text = `${post.title ?? ''} ${post.key ?? ''} ${post.date ?? ''}`.toLowerCase();
             return terms.every((term) => text.includes(term));
         });
     });
