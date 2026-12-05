@@ -68,6 +68,24 @@ app-admin {
     }
 }
 
+.skip-link {
+    position: absolute;
+    top: -100px;
+    left: 16px;
+    z-index: 10001;
+    padding: 10px 16px;
+    border-radius: 6px;
+    background: var(--link-color);
+    color: var(--page-background);
+    font-weight: 700;
+    opacity: 1;
+}
+
+.skip-link:focus {
+    top: 12px;
+    color: var(--page-background);
+}
+
 h1,
 h2,
 h3 {
@@ -938,8 +956,14 @@ router-outlet {
     padding: 18px;
 }
 
-.project-content h3 {
+.project-content h2 {
     margin-top: 0;
+    margin-bottom: 12px;
+    font-size: 1.17em;
+}
+
+.project-content h2:after {
+    content: none;
 }
 
 .project-content p {
@@ -1089,17 +1113,23 @@ router-outlet {
         flex-direction: column;
         align-items: stretch;
         max-height: 0;
+        visibility: hidden;
         overflow: hidden;
     }
 
     @media (prefers-reduced-motion: no-preference) {
         #header nav {
-            transition: max-height 0.25s ease;
+            transition: max-height 0.25s ease, visibility 0s linear 0.25s;
+        }
+
+        #header nav.nav-open {
+            transition: max-height 0.25s ease, visibility 0s;
         }
     }
 
     #header nav.nav-open {
         max-height: 500px;
+        visibility: visible;
     }
 
     #header nav a {

@@ -9,6 +9,7 @@ import { SocialLinksComponent } from '../shared/social-links';
     imports: [RouterLink, RouterLinkActive, SocialLinksComponent],
     host: {
         '(window:resize)': 'onResize()',
+        '(document:keydown.escape)': 'closeMenu()',
     },
 })
 export class AppHeaderComponent {
