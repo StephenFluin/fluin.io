@@ -15,7 +15,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getDatabaseWithUrl, ServerValue, type Reference } from 'firebase-admin/database';
 import { ALLOWED_IMAGE_QUALITIES, ALLOWED_IMAGE_SIZES, isOptimizableImage } from './app/shared/image-url';
 import { isPublished, publishedAt } from './app/shared/post-dates';
-import { createMarkdownRenderer } from './app/shared/markdown';
+import { getMarkdownRenderer } from './app/shared/markdown';
 import { summarizeMarkdown } from './app/shared/plain-text';
 import { llmsTxt, postMarkdown } from './app/shared/post-markdown';
 import {
@@ -111,7 +111,6 @@ app.use((req, res, next) => {
 });
 
 const angularApp = new AngularNodeAppEngine();
-const markdown = await createMarkdownRenderer();
 
 /** A post as stored in the realtime db */
 interface StoredPost {
@@ -258,7 +257,8 @@ app.get('/api/posts/:id', async (req, res) => {
 
         // Render markdown server-side so blog pages don't need to download
         // markdown-it in the browser during hydration.
-        const renderedBody = typeof post.body === 'string' ? markdown.render(post.body) : '';
+        const markdown = await getMarkdownRenderer();
+        const renderedBody = typeof post.body === 'string' ? await markdown.render(post.body) : '';
         const { id: postId, title, date, image, body, tags } = post;
         const responsePost = { id: postId, title, date, image, body, tags, renderedBody };
 
@@ -506,36 +506,31 @@ function cdata(html: string) {
     return `<![CDATA[${html.replaceAll(']]>', ']]]]><![CDATA[>')}]]>`;
 }
 
-/**
- * The first paragraph of a post as plain text, like the blog page's meta description.
- * markdown-it escapes & < > and ", so once tags are stripped the text is already XML-safe.
- */
-function summary(body = '') {
-    const firstParagraph = body.split('\n').find((line) => line.trim() && !line.trim().startsWith('#')) ?? '';
-    return markdown.renderInline(firstParagraph.trim()).replace(/<[^>]+>/g, '');
-}
-
 /** RSS 2.0 feed of the most recent published posts, with full content */
 app.get('/feed.xml', async (req, res) => {
     try {
-        const posts = publishedPosts(await getPostsFromFirebase()).slice(0, FEED_SIZE);
+        const [rawPosts, markdown] = await Promise.all([getPostsFromFirebase(), getMarkdownRenderer()]);
+        const posts = publishedPosts(rawPosts).slice(0, FEED_SIZE);
         const rfc822 = (date: string) => publishedAt(date).toUTCString();
 
-        const items = posts.map((post) => {
-            const url = `https://fluin.io/blog/${post.id}`;
-            const cover = post.image ? `<p><img src="${escapeXml(post.image)}" alt="" /></p>` : '';
-            return `
+        const items = await Promise.all(
+            posts.map(async (post) => {
+                const url = `https://fluin.io/blog/${post.id}`;
+                const cover = post.image ? `<p><img src="${escapeXml(post.image)}" alt="" /></p>` : '';
+                const rendered = await markdown.render(post.body ?? '');
+                return `
     <item>
       <title>${escapeXml(post.title ?? post.id)}</title>
       <link>${url}</link>
       <guid isPermaLink="true">${url}</guid>
       <pubDate>${rfc822(post.date!)}</pubDate>${parseTags(post.tags)
-                .map((tag) => `\n      <category>${escapeXml(tag)}</category>`)
-                .join('')}
-      <description>${summary(post.body)}</description>
-      <content:encoded>${cdata(cover + markdown.render(post.body ?? ''))}</content:encoded>
+                    .map((tag) => `\n      <category>${escapeXml(tag)}</category>`)
+                    .join('')}
+      <description>${escapeXml(summarizeMarkdown(post.body ?? ''))}</description>
+      <content:encoded>${cdata(cover + rendered)}</content:encoded>
     </item>`;
-        });
+            })
+        );
 
         const feed = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
@@ -788,7 +783,9 @@ app.use(
         setHeaders: (res, path) => {
             res.setHeader(
                 'Cache-Control',
-                HASHED_BUILD_FILE.test(path) ? 'public, max-age=31536000, immutable' : 'public, max-age=3600'
+                HASHED_BUILD_FILE.test(path)
+                    ? 'public, max-age=31536000, immutable'
+                    : 'public, max-age=3600, stale-while-revalidate=86400'
             );
         },
     })
@@ -800,7 +797,19 @@ app.use(
 app.use((req, res, next) => {
     angularApp
         .handle(req)
-        .then((response) => (response ? writeResponseToNodeResponse(response, res) : next()))
+        .then((response) => {
+            if (!response) {
+                return next();
+            }
+            if (!response.headers.has('cache-control')) {
+                if (req.path === '/admin' || req.path.startsWith('/admin/')) {
+                    res.setHeader('Cache-Control', 'private, no-store');
+                } else if (response.status === 200) {
+                    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+                }
+            }
+            return writeResponseToNodeResponse(response, res);
+        })
         .catch(next);
 });
 

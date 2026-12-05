@@ -820,6 +820,11 @@ router-outlet {
 
 .bio {
     background-image: url('/assets/images/background-1sm.jpg');
+    background-image: image-set(
+        url('/assets/images/background-1sm.avif') type('image/avif'),
+        url('/assets/images/background-1sm.webp') type('image/webp'),
+        url('/assets/images/background-1sm.jpg') type('image/jpeg')
+    );
     background-size: cover;
     background-position: center top;
     background-repeat: no-repeat;

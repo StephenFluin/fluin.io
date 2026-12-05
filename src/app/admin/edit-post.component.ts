@@ -22,7 +22,7 @@ import { debounceTime, map, switchMap } from 'rxjs/operators';
 
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { createMarkdownRenderer } from '../shared/markdown';
+import { getMarkdownRenderer } from '../shared/markdown';
 
 import { UploadComponent } from './upload.component';
 
@@ -65,11 +65,10 @@ export class EditPostComponent {
      * the shared markdown renderer (with Shiki code highlighting), then Angular's HTML sanitizer.
      */
     postChanges = new Subject<Post>();
-    private markdown = createMarkdownRenderer();
     postPreview = toSignal(
         this.postChanges.pipe(
             debounceTime(150),
-            switchMap(async (post) => (await this.markdown).render(post.body || ''))
+            switchMap(async (post) => (await getMarkdownRenderer()).render(post.body || ''))
         )
     );
 

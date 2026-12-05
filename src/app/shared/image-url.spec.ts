@@ -26,8 +26,8 @@ test('only images in our own storage bucket are optimizable', () => {
 });
 
 test('missing images get the placeholder and external images are left alone', () => {
-    assert.equal(buildOptimizedImageUrl(undefined), '/assets/images/imgpostholder.png');
-    assert.equal(buildOptimizedImageUrl(''), '/assets/images/imgpostholder.png');
+    assert.equal(buildOptimizedImageUrl(undefined), '/assets/images/imgpostholder.webp');
+    assert.equal(buildOptimizedImageUrl(''), '/assets/images/imgpostholder.webp');
     assert.equal(buildOptimizedImageUrl('https://example.com/a.jpg', { width: 300 }), 'https://example.com/a.jpg');
 });
 

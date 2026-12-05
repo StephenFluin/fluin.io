@@ -14,10 +14,11 @@ export class HomeComponent {
         preload.setAttribute('data-lcp-preload', 'route');
         preload.setAttribute('rel', 'preload');
         preload.setAttribute('as', 'image');
-        preload.setAttribute('href', '/assets/images/mainpic-300.jpg');
+        preload.setAttribute('type', 'image/avif');
+        preload.setAttribute('href', '/assets/images/mainpic-300.avif');
         preload.setAttribute(
             'imagesrcset',
-            '/assets/images/mainpic-300.jpg 300w, /assets/images/mainpic-600.jpg 600w, /assets/images/mainpic.jpg 960w'
+            '/assets/images/mainpic-300.avif 300w, /assets/images/mainpic-600.avif 600w, /assets/images/mainpic.avif 960w'
         );
         preload.setAttribute('imagesizes', '(max-width: 600px) min(calc(100vw - 32px), 430px), 300px');
         preload.setAttribute('fetchpriority', 'high');

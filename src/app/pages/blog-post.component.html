@@ -33,14 +33,18 @@
     <div [innerHTML]="post.renderedBody" class="post-content prose"></div>
     <footer class="post-footer">
         <div class="author-card">
-            <img
-                src="/assets/images/mainpic-300.jpg"
-                alt=""
-                width="300"
-                height="300"
-                loading="lazy"
-                decoding="async"
-            />
+            <picture>
+                <source type="image/avif" srcset="/assets/images/mainpic-300.avif" />
+                <source type="image/webp" srcset="/assets/images/mainpic-300.webp" />
+                <img
+                    src="/assets/images/mainpic-300.jpg"
+                    alt=""
+                    width="300"
+                    height="300"
+                    loading="lazy"
+                    decoding="async"
+                />
+            </picture>
             <p>
                 <a routerLink="/bio" class="author-card-name">Stephen Fluin</a>
                 Head of DevRel at Buildkite, former Angular core team member, and Angular GDE.

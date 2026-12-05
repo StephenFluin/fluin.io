@@ -1,5 +1,5 @@
-import markdownit, { type MarkdownIt } from 'markdown-it';
-import { createHighlighterCore, type ShikiTransformer } from 'shiki/core';
+import markdownit from 'markdown-it';
+import { createHighlighterCore, type LanguageInput, type ShikiTransformer } from 'shiki/core';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 
 /**
@@ -26,6 +26,18 @@ const GRAMMARS: Record<string, string> = {
     yml: 'yaml',
     apache: 'apache',
     solidity: 'solidity',
+};
+
+const GRAMMAR_LOADERS: Record<string, () => LanguageInput> = {
+    'angular-ts': () => import('shiki/langs/angular-ts.mjs'),
+    'angular-html': () => import('shiki/langs/angular-html.mjs'),
+    javascript: () => import('shiki/langs/javascript.mjs'),
+    css: () => import('shiki/langs/css.mjs'),
+    shellscript: () => import('shiki/langs/shellscript.mjs'),
+    json: () => import('shiki/langs/json.mjs'),
+    yaml: () => import('shiki/langs/yaml.mjs'),
+    apache: () => import('shiki/langs/apache.mjs'),
+    solidity: () => import('shiki/langs/solidity.mjs'),
 };
 
 /**
@@ -63,28 +75,91 @@ const styleToClasses: ShikiTransformer = {
     },
 };
 
-export async function createMarkdownRenderer(): Promise<MarkdownIt> {
+export interface MarkdownRenderer {
+    /** Render markdown to HTML, loading only the Shiki grammars referenced in its fenced code blocks */
+    render(markdown: string): Promise<string>;
+    /** Render a single inline markdown fragment (no code blocks) */
+    renderInline(markdown: string): string;
+}
+
+/** Extract the unique Shiki grammar names referenced by fenced code blocks in a markdown document */
+function findGrammars(markdown: string): string[] {
+    const grammars = new Set<string>();
+    for (const match of markdown.matchAll(/^[ \t]*(?:`{3,}|~{3,})[ \t]*([A-Za-z0-9_-]+)/gm)) {
+        const grammar = GRAMMARS[match[1].toLowerCase()];
+        if (grammar) {
+            grammars.add(grammar);
+        }
+    }
+    return [...grammars];
+}
+
+export async function createMarkdownRenderer(): Promise<MarkdownRenderer> {
     const highlighter = await createHighlighterCore({
-        themes: [import('shiki/themes/github-light-high-contrast.mjs'), import('shiki/themes/github-dark-high-contrast.mjs')],
-        langs: [
-            import('shiki/langs/angular-ts.mjs'),
-            import('shiki/langs/angular-html.mjs'),
-            import('shiki/langs/javascript.mjs'),
-            import('shiki/langs/css.mjs'),
-            import('shiki/langs/shellscript.mjs'),
-            import('shiki/langs/json.mjs'),
-            import('shiki/langs/yaml.mjs'),
-            import('shiki/langs/apache.mjs'),
-            import('shiki/langs/solidity.mjs'),
+        themes: [
+            import('shiki/themes/github-light-high-contrast.mjs'),
+            import('shiki/themes/github-dark-high-contrast.mjs'),
         ],
+        langs: [],
         engine: createJavaScriptRegexEngine(),
     });
+    const loadedGrammars = new Set<string>();
+    const pendingLoads = new Map<string, Promise<void>>();
 
-    return new markdownit({
+    async function ensureGrammars(grammars: string[]) {
+        await Promise.all(
+            grammars.map((grammar) => {
+                if (loadedGrammars.has(grammar)) {
+                    return Promise.resolve();
+                }
+                let load = pendingLoads.get(grammar);
+                if (!load) {
+                    const loader = GRAMMAR_LOADERS[grammar];
+                    if (!loader) {
+                        return Promise.resolve();
+                    }
+                    load = highlighter
+                        .loadLanguage(loader())
+                        .then(() => {
+                            loadedGrammars.add(grammar);
+                        })
+                        .finally(() => pendingLoads.delete(grammar));
+                    pendingLoads.set(grammar, load);
+                }
+                return load;
+            })
+        );
+    }
+
+    const md = new markdownit({
         highlight(code, label) {
             const grammar = GRAMMARS[label.toLowerCase()];
-            // An empty string tells markdown-it to render the block as escaped plain text
-            return grammar ? highlighter.codeToHtml(code, { lang: grammar, themes: CODE_THEMES, transformers: [styleToClasses] }) : '';
+            if (!grammar || !loadedGrammars.has(grammar)) {
+                // An empty string tells markdown-it to render the block as escaped plain text
+                return '';
+            }
+            return highlighter.codeToHtml(code, { lang: grammar, themes: CODE_THEMES, transformers: [styleToClasses] });
         },
     });
+
+    return {
+        async render(markdown: string): Promise<string> {
+            await ensureGrammars(findGrammars(markdown));
+            return md.render(markdown);
+        },
+        renderInline(markdown: string): string {
+            return md.renderInline(markdown);
+        },
+    };
+}
+
+let sharedRenderer: Promise<MarkdownRenderer> | null = null;
+
+/** Shared singleton renderer so neither SSR nor the admin editor initializes Shiki more than once */
+export function getMarkdownRenderer(): Promise<MarkdownRenderer> {
+    sharedRenderer ??= createMarkdownRenderer().catch((err) => {
+        sharedRenderer = null;
+        throw err;
+    });
+    return sharedRenderer;
 }

@@ -24,7 +24,7 @@ export function isOptimizableImage(src: string): boolean {
 
 export function buildOptimizedImageUrl(src: string | undefined | null, options: OptimizedImageOptions = {}): string {
     if (!src) {
-        return '/assets/images/imgpostholder.png';
+        return '/assets/images/imgpostholder.webp';
     }
 
     if (!isOptimizableImage(src)) {
