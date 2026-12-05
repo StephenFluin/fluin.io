@@ -142,15 +142,65 @@ export async function createMarkdownRenderer(): Promise<MarkdownRenderer> {
         },
     });
 
+    // Add deterministic slug IDs and anchor links to h2/h3 headings so sections can be linked directly
+    const defaultHeadingOpen =
+        md.renderer.rules['heading_open'] ??
+        ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+    const defaultHeadingClose =
+        md.renderer.rules['heading_close'] ??
+        ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+
+    md.renderer.rules['heading_open'] = (tokens, idx, options, env, self) => {
+        const token = tokens[idx];
+        if (token.tag === 'h2' || token.tag === 'h3') {
+            const headingText = tokens[idx + 1]?.content ?? '';
+            const slug = slugifyHeading(headingText);
+            if (slug) {
+                const envMap = env as Record<string, unknown> | undefined;
+                let counts = envMap?.['headingCounts'] as Map<string, number> | undefined;
+                if (!counts) {
+                    counts = new Map();
+                    if (envMap) {
+                        envMap['headingCounts'] = counts;
+                    }
+                }
+                const seen = counts.get(slug) ?? 0;
+                counts.set(slug, seen + 1);
+                const id = seen === 0 ? slug : `${slug}-${seen + 1}`;
+                token.attrSet('id', id);
+                token.meta = { ...(token.meta as Record<string, unknown> | undefined), anchorId: id };
+            }
+        }
+        return defaultHeadingOpen(tokens, idx, options, env, self);
+    };
+
+    md.renderer.rules['heading_close'] = (tokens, idx, options, env, self) => {
+        const openToken = tokens[idx - 2];
+        const meta = openToken?.meta as Record<string, unknown> | undefined;
+        const anchorId = typeof meta?.['anchorId'] === 'string' ? meta['anchorId'] : undefined;
+        const anchor = anchorId
+            ? `<a class="heading-anchor" href="#${anchorId}" aria-label="Link to this section">#</a>`
+            : '';
+        return anchor + defaultHeadingClose(tokens, idx, options, env, self);
+    };
+
     return {
         async render(markdown: string): Promise<string> {
             await ensureGrammars(findGrammars(markdown));
-            return md.render(markdown);
+            return md.render(markdown, {});
         },
         renderInline(markdown: string): string {
             return md.renderInline(markdown);
         },
     };
+}
+
+function slugifyHeading(text: string): string {
+    return text
+        .toLowerCase()
+        .replace(/[`*_~[\]()]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
 }
 
 let sharedRenderer: Promise<MarkdownRenderer> | null = null;

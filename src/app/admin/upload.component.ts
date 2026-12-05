@@ -128,23 +128,42 @@ export class UploadComponent {
             this.uploadStatus.set('Choose one or more images first.');
             return;
         }
+        await this.uploadFiles(files);
+        input.value = '';
+    }
+
+    /**
+     * Upload image files to Firebase Storage and record them in the post's DB images list.
+     * @returns Markdown image snippets for each uploaded file (used by paste/drop in the editor).
+     */
+    async uploadFiles(files: File[]): Promise<string[]> {
+        if (!files.length) {
+            return [];
+        }
 
         const folder = this.folder();
         this.uploading.set(true);
         this.uploadStatus.set(`Uploading ${files.length} image${files.length > 1 ? 's' : ''}...`);
+        const snippets: string[] = [];
         try {
             for (const file of files) {
-                const path = `/${folder}/${file.name}`;
+                const filename = ensureFilename(file);
+                const path = `/${folder}/${filename}`;
+                const ref = this.firebaseService.getStorageRef(path);
                 // cache files for up to a week
-                await this.firebaseService.upload(this.firebaseService.getStorageRef(path), file, {
+                await this.firebaseService.upload(ref, file, {
                     cacheControl: 'max-age=604800',
                 });
-                await this.firebaseService.push(`/${folder}/images/`, { path, filename: file.name });
+                await this.firebaseService.push(`/${folder}/images/`, { path, filename });
+                const url = await this.firebaseService.getUrl(path);
+                const alt = filename.replace(/\.[^.]+$/, '');
+                snippets.push(`![${alt}](${url})`);
             }
             this.uploadStatus.set('Uploaded.');
-            input.value = '';
+            return snippets;
         } catch (error) {
             this.uploadStatus.set(`Upload failed: ${error instanceof Error ? error.message : error}`);
+            throw error;
         } finally {
             this.uploading.set(false);
         }
@@ -176,4 +195,13 @@ export class UploadComponent {
             console.error('Error deleting file from storage', storagePath, error);
         });
     }
+}
+
+/** Clipboard screenshots often arrive as generic "image.png"; give them a unique timestamped name */
+function ensureFilename(file: File): string {
+    const ext = file.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png';
+    if (!file.name || file.name === 'image.png' || file.name === 'blob') {
+        return `pasted-${Date.now()}.${ext}`;
+    }
+    return file.name;
 }

@@ -41,6 +41,7 @@ export class EditPostComponent {
 
     bodyInput = viewChild<ElementRef<HTMLTextAreaElement>>('bodyInput');
     previewPane = viewChild<ElementRef<HTMLElement>>('previewPane');
+    imageUploader = viewChild(UploadComponent);
 
     /**
      * The slug the post is stored under (from the route), or 'new'
@@ -174,6 +175,52 @@ export class EditPostComponent {
     setCover(post: Post, url: string) {
         post.image = url;
         this.edited(post);
+    }
+
+    /** Upload images pasted into the markdown textarea and insert them at the cursor */
+    async onBodyPaste(event: ClipboardEvent) {
+        const files = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith('image/'));
+        if (!files.length) {
+            return;
+        }
+        event.preventDefault();
+        await this.uploadAndInsertImages(files);
+    }
+
+    onBodyDragOver(event: DragEvent) {
+        if (event.dataTransfer?.types.includes('Files')) {
+            event.preventDefault();
+        }
+    }
+
+    /** Upload images dragged and dropped onto the markdown textarea and insert them at the cursor */
+    async onBodyDrop(event: DragEvent) {
+        const files = [...(event.dataTransfer?.files ?? [])].filter((file) => file.type.startsWith('image/'));
+        if (!files.length) {
+            return;
+        }
+        event.preventDefault();
+        await this.uploadAndInsertImages(files);
+    }
+
+    private async uploadAndInsertImages(files: File[]) {
+        if (this.savedId() === 'new') {
+            this.saveError.set('Save the post first to upload pasted or dropped images.');
+            return;
+        }
+        const uploader = this.imageUploader();
+        if (!uploader) {
+            return;
+        }
+        this.saveError.set('');
+        try {
+            const snippets = await uploader.uploadFiles(files);
+            if (snippets.length) {
+                this.insertIntoBody(snippets.join('\n\n'));
+            }
+        } catch (error) {
+            this.saveError.set(`Image upload failed: ${error instanceof Error ? error.message : error}`);
+        }
     }
 
     /** Keep the preview at the same relative position as the markdown being edited */

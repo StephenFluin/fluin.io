@@ -64,7 +64,10 @@
                 [(ngModel)]="post.body"
                 (ngModelChange)="edited(post)"
                 (scroll)="syncPreviewScroll()"
-                placeholder="Write your post in Markdown..."
+                (paste)="onBodyPaste($event)"
+                (dragover)="onBodyDragOver($event)"
+                (drop)="onBodyDrop($event)"
+                placeholder="Write your post in Markdown... (paste or drop images to upload)"
             ></textarea>
         </section>
 

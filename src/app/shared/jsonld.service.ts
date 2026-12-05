@@ -7,7 +7,7 @@ export const PERSON_SCHEMA = {
     '@type': 'Person',
     '@id': 'https://fluin.io/#person',
     name: 'Stephen Fluin',
-    url: 'https://fluin.io/bio',
+    url: 'https://fluin.io',
     image: 'https://fluin.io/assets/images/mainpic.jpg',
     jobTitle: 'Head of DevRel',
     worksFor: {

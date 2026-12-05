@@ -1,13 +1,19 @@
-import { Component, DOCUMENT, DestroyRef, RESPONSE_INIT, computed, effect, inject, input } from '@angular/core';
+import { Component, DOCUMENT, DestroyRef, ElementRef, RESPONSE_INIT, afterRenderEffect, computed, effect, inject, input, viewChild } from '@angular/core';
 import { httpResource } from '@angular/common/http';
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 
 import { AdminService } from '../shared/admin.service';
-import { buildOptimizedImageUrl, buildResponsiveImageSet, IMAGE_QUALITY, toAbsoluteImageUrl } from '../shared/image-url';
+import {
+    buildOptimizedImageUrl,
+    buildResponsiveImageSet,
+    IMAGE_QUALITY,
+    isOptimizableImage,
+    toAbsoluteImageUrl,
+} from '../shared/image-url';
 import { JsonLdService, PERSON_SCHEMA } from '../shared/jsonld.service';
 import { PageHeadService, SITE_URL } from '../shared/page-head.service';
-import { summarizeMarkdown } from '../shared/plain-text';
+import { estimateReadingTimeMinutes, markdownToPlainText, summarizeMarkdown } from '../shared/plain-text';
 import { Post, PostService } from '../shared/post.service';
 import { SocialLinksComponent } from '../shared/social-links';
 import { parseTags, relatedPosts, tagSlug } from '../shared/post-tags';
@@ -25,17 +31,19 @@ export class BlogPostComponent {
     private readonly pageHead = inject(PageHeadService);
     private readonly jsonLd = inject(JsonLdService);
     private readonly document = inject(DOCUMENT);
+    private readonly postContent = viewChild<ElementRef<HTMLElement>>('postContent');
 
     /** The post's slug, bound from the `:id` route parameter */
     readonly id = input.required<string>();
 
     /** The full post, including its rendered body, fetched individually so list views stay lightweight */
-    private readonly postResource = httpResource<Post>(() => `/api/posts/${encodeURIComponent(this.id())}`);
+    readonly postResource = httpResource<Post>(() => `/api/posts/${encodeURIComponent(this.id())}`);
     readonly post = computed(() => (this.postResource.hasValue() ? this.postResource.value() : undefined));
     /** /api/posts/:id returned a 404: there's no published post with this slug */
     readonly postMissing = computed(() => this.postResource.statusCode() === 404);
     /** The post couldn't be loaded for any other reason, like the database being unreachable */
     readonly postFailed = computed(() => !!this.postResource.error() && !this.postMissing());
+    readonly readingTimeMinutes = computed(() => estimateReadingTimeMinutes(this.post()?.body));
     protected readonly heroImageSizes = HERO_IMAGE_SIZES;
     readonly tags = computed(() => parseTags(this.post()?.tags));
     protected readonly slug = tagSlug;
@@ -56,6 +64,16 @@ export class BlogPostComponent {
             if (post) {
                 this.updateHead(post);
             }
+        });
+
+        // Enhance rendered code blocks with a copy-to-clipboard button in the browser
+        afterRenderEffect(() => {
+            const post = this.post();
+            const container = this.postContent()?.nativeElement;
+            if (!post || !container) {
+                return;
+            }
+            this.attachCopyButtons(container);
         });
 
         // A failed load is temporary, so the server says "come back later" where a 404 would tell crawlers the post is gone
@@ -87,13 +105,47 @@ export class BlogPostComponent {
         });
     }
 
+    private attachCopyButtons(container: HTMLElement) {
+        const blocks = container.querySelectorAll<HTMLPreElement>('pre');
+        for (const pre of blocks) {
+            if (pre.querySelector('.copy-code-button')) {
+                continue;
+            }
+            const button = this.document.createElement('button');
+            button.type = 'button';
+            button.className = 'copy-code-button';
+            button.textContent = 'Copy';
+            button.setAttribute('aria-label', 'Copy code to clipboard');
+            button.addEventListener('click', async () => {
+                const code = pre.querySelector('code')?.textContent ?? pre.textContent ?? '';
+                try {
+                    await navigator.clipboard.writeText(code);
+                    button.textContent = 'Copied!';
+                    setTimeout(() => {
+                        button.textContent = 'Copy';
+                    }, 1800);
+                } catch {
+                    button.textContent = 'Failed';
+                    setTimeout(() => {
+                        button.textContent = 'Copy';
+                    }, 1800);
+                }
+            });
+            pre.appendChild(button);
+        }
+    }
+
     /** Title, social/search metadata, canonical URL, hero image preload, and structured data for the post */
     private updateHead(post: Post) {
         const url = `${SITE_URL}/blog/${post.id}`;
-        const description = summarizeMarkdown(post.body ?? '');
+        const description = summarizeMarkdown(post.body ?? '', 160);
+        const optimizedSocial = !!post.image && isOptimizableImage(post.image);
         const socialImage = toAbsoluteImageUrl(
             buildOptimizedImageUrl(post.image, { width: 1200, height: 630, fit: 'cover', quality: IMAGE_QUALITY.hero })
         );
+        const wordCount = markdownToPlainText(post.body ?? '')
+            .split(/\s+/)
+            .filter(Boolean).length;
 
         this.title.setTitle(`${post.title} | fluin.io blog`);
         // The same post as plain markdown, for AI agents and other tools
@@ -117,8 +169,13 @@ export class BlogPostComponent {
             path: `/blog/${post.id}`,
             title: post.title ?? '',
             description,
-            image: { url: socialImage, width: 1200, height: 630 },
+            image: {
+                url: socialImage,
+                ...(optimizedSocial ? { width: 1200, height: 630 } : {}),
+                alt: post.title,
+            },
             type: 'article',
+            publishedTime: post.date,
         });
 
         this.jsonLd.setSchema({
@@ -126,7 +183,9 @@ export class BlogPostComponent {
             '@type': 'BlogPosting',
             headline: post.title,
             url,
+            inLanguage: 'en-US',
             datePublished: post.date,
+            wordCount,
             keywords: parseTags(post.tags).join(', ') || undefined,
             image: socialImage,
             description,
@@ -134,7 +193,7 @@ export class BlogPostComponent {
             publisher: {
                 '@type': 'Person',
                 name: 'Stephen Fluin',
-                url: 'https://fluin.io',
+                url: SITE_URL,
             },
         });
     }

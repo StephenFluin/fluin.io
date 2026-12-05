@@ -4,6 +4,7 @@
     <div class="post-details">
         <span class="post-author">by Stephen Fluin</span>
         <time class="post-date date" [attr.datetime]="post.date">{{ post.date }}</time>
+        <span class="post-reading-time">{{ readingTimeMinutes() }} min read</span>
     </div>
     @if (tags().length) {
     <ul class="tag-cloud post-tags" aria-label="Tags">
@@ -30,7 +31,7 @@
             fetchpriority="high"
         />
     </div>
-    <div [innerHTML]="post.renderedBody" class="post-content prose"></div>
+    <div #postContent [innerHTML]="post.renderedBody" class="post-content prose"></div>
     <footer class="post-footer">
         <div class="author-card">
             <picture>
@@ -91,4 +92,13 @@
     <!-- A plain link, so it reloads the page and works before hydration too -->
     <p><a [href]="'/blog/' + id()">Try again</a>, or head to <a routerLink="/blog">all posts</a>.</p>
 </section>
+} @else if (postResource.isLoading()) {
+<div class="container post post-loading" aria-busy="true" aria-label="Loading post">
+    <div class="skeleton skeleton-title"></div>
+    <div class="skeleton skeleton-meta"></div>
+    <div class="skeleton skeleton-hero"></div>
+    <div class="skeleton skeleton-line"></div>
+    <div class="skeleton skeleton-line"></div>
+    <div class="skeleton skeleton-line short"></div>
+</div>
 }

@@ -1,4 +1,4 @@
-import { Component, RESPONSE_INIT, afterNextRender, computed, inject } from '@angular/core';
+import { Component, DOCUMENT, RESPONSE_INIT, afterNextRender, computed, inject } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 
@@ -48,9 +48,11 @@ export class NotFoundComponent {
     constructor() {
         const meta = inject(Meta);
         const title = inject(Title);
+        const document = inject(DOCUMENT);
         const markNotFound = () => {
             title.setTitle('Page not found | fluin.io');
             meta.updateTag({ name: 'robots', content: 'noindex' });
+            document.head.querySelector("link[rel='canonical']")?.remove();
         };
         markNotFound();
         // In the browser this can be created before the navigation ends (e.g. a missing post whose 404 was

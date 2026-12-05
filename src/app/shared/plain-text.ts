@@ -22,8 +22,44 @@ export function markdownToPlainText(markdown: string): string {
     );
 }
 
-/** The first paragraph of a post's markdown (skipping headings) as plain text, for descriptions and excerpts */
-export function summarizeMarkdown(body: string): string {
+/**
+ * The first paragraph of a post's markdown (skipping headings, code fences, and image-only lines)
+ * as plain text, for descriptions and excerpts. Truncates cleanly at a word boundary when `maxLength` is set.
+ */
+export function summarizeMarkdown(body: string, maxLength?: number): string {
     const lines = body.split('\n');
-    return markdownToPlainText(lines.find((line) => line.trim() && !line.trim().startsWith('#')) ?? lines[0]);
+    let inFence = false;
+
+    for (const rawLine of lines) {
+        const trimmed = rawLine.trim();
+        if (/^(?:`{3,}|~{3,})/.test(trimmed)) {
+            inFence = !inFence;
+            continue;
+        }
+        if (inFence || !trimmed || trimmed.startsWith('#')) {
+            continue;
+        }
+        const plain = markdownToPlainText(trimmed);
+        if (plain) {
+            return maxLength ? truncateAtWord(plain, maxLength) : plain;
+        }
+    }
+
+    return '';
+}
+
+function truncateAtWord(text: string, maxLength: number): string {
+    if (text.length <= maxLength) {
+        return text;
+    }
+    const slice = text.slice(0, maxLength - 1);
+    const lastSpace = slice.lastIndexOf(' ');
+    const cut = lastSpace > maxLength * 0.6 ? slice.slice(0, lastSpace) : slice;
+    return `${cut.replace(/[.,;:!?-]+$/, '')}…`;
+}
+
+/** Rough reading time in minutes (minimum 1) based on ~220 words per minute */
+export function estimateReadingTimeMinutes(body = ''): number {
+    const words = markdownToPlainText(body).split(/\s+/).filter(Boolean).length;
+    return Math.max(1, Math.round(words / 220));
 }
