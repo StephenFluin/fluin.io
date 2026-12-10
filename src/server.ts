@@ -605,10 +605,16 @@ app.get('/feed.xml', async (req, res) => {
 const GA_MEASUREMENT_ID = 'G-QMN47NKMMS';
 const GA_API_SECRET = process.env['GA_API_SECRET'];
 
-function trackMarkdownRead(req: express.Request, target: MarkdownReadTarget) {
+function trackMarkdownRead(req: express.Request, res: express.Response, target: MarkdownReadTarget, body: string) {
     const kind = target.kind;
     // HEAD requests only check that the file exists
     if (req.method !== 'GET') {
+        return;
+    }
+    // A client that already has this version is answered with a 304 and no content, which isn't a read. Setting the
+    // ETag here lets us tell before responding, while the instance still has CPU to record the count.
+    res.setHeader('ETag', `"${createHash('sha1').update(body).digest('base64')}"`);
+    if (req.fresh) {
         return;
     }
     // App Hosting's CDN replaces the client's User-Agent with "Google" and forwards it in no other header, so the
@@ -662,10 +668,11 @@ app.get('/llms.txt', async (req, res) => {
             date: post.date,
             summary: summarizeMarkdown(post.body ?? ''),
         }));
-        trackMarkdownRead(req, { kind: 'llms.txt' });
+        const body = llmsTxt(posts);
+        trackMarkdownRead(req, res, { kind: 'llms.txt' }, body);
         res.setHeader('Content-Type', 'text/plain; charset=utf-8');
         res.setHeader('Cache-Control', MARKDOWN_CACHE_CONTROL);
-        res.send(llmsTxt(posts));
+        res.send(body);
     } catch (error) {
         console.error('llms.txt error', error);
         res.status(500).send('Unable to generate llms.txt.');
@@ -687,11 +694,12 @@ app.get('/blog/:file', async (req, res, next) => {
             res.status(404).type('text/plain').send('Post not found.');
             return;
         }
-        trackMarkdownRead(req, { kind: 'post', id: post.id ?? id });
+        const body = postMarkdown({ ...post, id: post.id ?? id, tags: parseTags(post.tags) });
+        trackMarkdownRead(req, res, { kind: 'post', id: post.id ?? id }, body);
         res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
         res.setHeader('Cache-Control', MARKDOWN_CACHE_CONTROL);
         res.setHeader('Link', `<https://fluin.io/blog/${id}>; rel="canonical"`);
-        res.send(postMarkdown({ ...post, id: post.id ?? id, tags: parseTags(post.tags) }));
+        res.send(body);
     } catch (error) {
         console.error('Markdown post error', error);
         res.status(500).type('text/plain').send('Unable to load post.');
