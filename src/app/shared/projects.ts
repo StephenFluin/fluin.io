@@ -26,6 +26,7 @@ export interface Project {
     imageSrc: string;
     imageAlt: string;
     description: string;
+    /** The live site, or the GitHub repo URL for projects that only run locally (then only the GitHub link is shown) */
     url: string;
     /** GitHub repo as "owner/name". Its last push date is shown as "Updated …". */
     repo?: string;
@@ -212,5 +213,14 @@ export const PROJECTS: Project[] = [
             'TrollAttack is a SMAUG-style telnet MUD written in Java in 2005, with over 500 rooms to explore and still running today.',
         url: 'https://trollattack.com',
         repo: 'StephenFluin/trollattack',
+    },
+    {
+        name: 'Space',
+        imageSrc: '/assets/images/projects/space.avif',
+        imageAlt: '3D model of a backyard deck reconstructed from drone video',
+        description:
+            'Space is a local photogrammetry workbench that turns drone and handheld photos and videos into 3D models with COLMAP and Blender, ready to explore in the browser or 3D print.',
+        url: 'https://github.com/StephenFluin/space.fluin.io',
+        repo: 'StephenFluin/space.fluin.io',
     },
 ];

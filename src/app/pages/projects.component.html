@@ -54,7 +54,9 @@
 						</p>
 					}
 					<p class="project-links">
-						<a [href]="project.url" target="_blank" rel="noopener">Visit site</a>
+						@if (project.url !== 'https://github.com/' + project.repo) {
+							<a [href]="project.url" target="_blank" rel="noopener">Visit site</a>
+						}
 						@if (project.repo && !project.privateRepo) {
 							<a [href]="'https://github.com/' + project.repo" target="_blank" rel="noopener">GitHub</a>
 						}
