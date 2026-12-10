@@ -5,7 +5,8 @@ const routeDepth = (snap: ActivatedRouteSnapshot): number => {
     let depth = 0;
     let current: ActivatedRouteSnapshot | null = snap;
     while (current) {
-        depth += current.url.length;
+        // A topic's list (/blog/tag/angular) sits at the same level as the full list (/blog)
+        depth += current.routeConfig?.path === 'tag/:tag' ? 0 : current.url.length;
         current = current.firstChild;
     }
     return depth;

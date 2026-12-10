@@ -16,6 +16,8 @@ export const routes: Routes = [
         },
         children: [
             { path: '', loadComponent: () => import('./pages/all-posts.component').then((m) => m.AllPostsComponent) },
+            // A topic's posts, e.g. /blog/tag/angular. Listed before `:id` so "tag" isn't read as a post.
+            { path: 'tag/:tag', loadComponent: () => import('./pages/all-posts.component').then((m) => m.AllPostsComponent) },
             { path: ':id', loadComponent: () => import('./pages/blog-post.component').then((m) => m.BlogPostComponent) },
         ],
     },

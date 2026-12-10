@@ -7,7 +7,7 @@ export function parseTags(tags: string | undefined): string[] {
         .filter((tag) => tag && !seen.has(tagSlug(tag)) && seen.add(tagSlug(tag)));
 }
 
-/** The URL form of a tag, used in /blog?tag=… and to match tags regardless of case or spacing */
+/** The URL form of a tag, used in /blog/tag/… and to match tags regardless of case or spacing */
 export function tagSlug(tag: string) {
     return tag
         .toLowerCase()

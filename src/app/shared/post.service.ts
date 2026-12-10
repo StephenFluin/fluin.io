@@ -31,6 +31,9 @@ export class PostService {
     /** Summaries of every post (no bodies), keyed by each post's key in the realtime db */
     private readonly summaries = httpResource<Record<string, Post>>(() => '/api/posts');
 
+    /** False until the post list has arrived, so "no posts" can be told apart from "not loaded yet" */
+    readonly loaded = computed(() => this.summaries.hasValue());
+
     /** Published posts, newest first, each with its key */
     readonly postList = computed(() => {
         const summaries = this.summaries.hasValue() ? this.summaries.value() : {};

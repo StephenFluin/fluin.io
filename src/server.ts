@@ -29,7 +29,7 @@ import {
     type MarkdownReads,
 } from './app/shared/markdown-reads';
 import { loggedMarkdownReads } from './markdown-read-logs';
-import { parseTags } from './app/shared/post-tags';
+import { parseTags, tagSlug } from './app/shared/post-tags';
 import { isValidLinkTarget, slugProblem, type QuickLink } from './app/shared/quick-links';
 import { createProjectInfoCache } from './project-info';
 
@@ -467,6 +467,35 @@ function publishedPosts(posts: Record<string, StoredPost>) {
         .sort((a, b) => b.date!.localeCompare(a.date!));
 }
 
+/**
+ * The /blog/tag/<slug> pages worth listing: tags on at least two posts, each dated by its newest post.
+ * `posts` is newest first.
+ */
+function topicPages(posts: StoredPost[]) {
+    const topics = new Map<string, { lastmod?: string; count: number }>();
+    for (const post of posts) {
+        for (const slug of parseTags(post.tags).map(tagSlug)) {
+            const topic = topics.get(slug) ?? { lastmod: post.date, count: 0 };
+            topic.count++;
+            topics.set(slug, topic);
+        }
+    }
+    return [...topics]
+        .filter(([slug, topic]) => slug && topic.count >= 2)
+        .map(([slug, topic]) => ({ path: `/blog/tag/${slug}`, lastmod: topic.lastmod }));
+}
+
+/** Topic pages used to be /blog?tag=<slug>. Send old links, and search engines, to the new address. */
+app.get('/blog', (req, res, next) => {
+    const tag = req.query['tag'];
+    if (typeof tag !== 'string' || tagSlug(tag) !== tag || !tag) {
+        next();
+        return;
+    }
+    const q = typeof req.query['q'] === 'string' ? `?q=${encodeURIComponent(req.query['q'])}` : '';
+    res.redirect(301, `/blog/tag/${tag}${q}`);
+});
+
 /** Sitemap with each page's last change, so crawlers can tell what's worth refetching */
 app.get('/sitemap.xml', async (_req, res) => {
     try {
@@ -485,6 +514,7 @@ app.get('/sitemap.xml', async (_req, res) => {
             { path: '/bio' },
             { path: '/projects', lastmod: newestProject },
             ...posts.map((post) => ({ path: `/blog/${post.id}`, lastmod: post.date })),
+            ...topicPages(posts),
         ];
         const urls = pages.map(
             ({ path, lastmod }) =>

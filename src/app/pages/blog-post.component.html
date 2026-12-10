@@ -9,7 +9,7 @@
     @if (tags().length) {
     <ul class="tag-cloud post-tags" aria-label="Tags">
         @for (tag of tags(); track tag) {
-        <li><a routerLink="/blog" [queryParams]="{ tag: slug(tag) }">{{ tag }}</a></li>
+        <li><a [routerLink]="['/blog/tag', slug(tag)]">{{ tag }}</a></li>
         }
     </ul>
     }
