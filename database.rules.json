@@ -1,17 +1,6 @@
 {
     "rules": {
-        ".write": "auth.uid === 'uFgljRJxq9Th4bkTIaDsQFwJuhJ2'",
-        "posts": {
-            ".read": true
-        },
-        "talks": {
-            ".read": true
-        },
-        "links": {
-            ".read": true
-        },
-        "markdownReads": {
-            ".read": "auth.uid === 'uFgljRJxq9Th4bkTIaDsQFwJuhJ2'"
-        }
+        ".read": "auth.uid === 'uFgljRJxq9Th4bkTIaDsQFwJuhJ2'",
+        ".write": "auth.uid === 'uFgljRJxq9Th4bkTIaDsQFwJuhJ2'"
     }
 }

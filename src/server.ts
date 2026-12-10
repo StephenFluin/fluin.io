@@ -12,7 +12,7 @@ import sharp from 'sharp';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getStorage } from 'firebase-admin/storage';
 import { getAuth } from 'firebase-admin/auth';
-import { getDatabaseWithUrl, ServerValue, type Reference } from 'firebase-admin/database';
+import { getDatabaseWithUrl, ServerValue, type Database, type Reference } from 'firebase-admin/database';
 import { ALLOWED_IMAGE_QUALITIES, ALLOWED_IMAGE_SIZES, isOptimizableImage } from './app/shared/image-url';
 import { isPublished, publishedAt } from './app/shared/post-dates';
 import { getMarkdownRenderer } from './app/shared/markdown';
@@ -38,6 +38,7 @@ const ADMIN_UID = 'uFgljRJxq9Th4bkTIaDsQFwJuhJ2';
 
 // Initialize firebase-admin once (uses Application Default Credentials in App Hosting / Cloud Run).
 let cacheBucket: ReturnType<ReturnType<typeof getStorage>['bucket']> | null = null;
+let database: Database | null = null;
 let projectInfoRef: Reference | null = null;
 let markdownReadsRef: Reference | null = null;
 let markdownReadsAdminRef: Reference | null = null;
@@ -45,15 +46,16 @@ try {
     // The project ID lets verifyIdToken work outside Google Cloud too; credentials still come from ADC
     if (!getApps().length) initializeApp({ projectId: 'fluindotio-website-93127' });
     cacheBucket = getStorage().bucket('fluindotio-website-93127.appspot.com');
-    // The admin SDK bypasses database rules; _cache has no public read rule so it stays private
-    const database = getDatabaseWithUrl('https://fluindotio-website-93127.firebaseio.com');
+    // The admin SDK bypasses database rules, which only let the admin account read. So drafts, future-dated posts
+    // and caches can't be read straight from the database; the public gets what this server chooses to send.
+    database = getDatabaseWithUrl('https://fluindotio-website-93127.firebaseio.com');
     projectInfoRef = database.ref('_cache/projectInfo');
     // Only count reads in production (Cloud Run sets K_SERVICE), so local testing doesn't add to the real numbers
     markdownReadsRef = process.env['K_SERVICE'] ? database.ref(MARKDOWN_READS_PATH) : null;
     // For "Pull data" in the admin, which only runs when the admin asks
     markdownReadsAdminRef = database.ref(MARKDOWN_READS_PATH);
 } catch (e) {
-    console.warn('firebase-admin init failed — image and project info caches disabled', e);
+    console.warn('firebase-admin init failed — posts, links and caches are unavailable', e);
 }
 
 /**
@@ -73,15 +75,19 @@ const imageInFlight = new Map<string, Promise<{ buf: Buffer; cacheStatus: string
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 
+/**
+ * The cache is keyed on the image's path alone. The query string (Firebase's download token) is still sent when
+ * fetching, but can't be varied to fill the cache with copies of one image.
+ */
 function imageCacheKey(url: string, w: number, h: number | undefined, q: number, fit: string, fmt: string) {
     return `${w}|${h ?? ''}|${q}|${fit}|${fmt}|${url}`;
 }
 
 function imageCachePath(url: string, w: number, h: number | undefined, q: number, fit: string, fmt: string) {
     const hash = createHash('sha1').update(url).digest('hex').slice(0, 16);
-    const basename = url.split('/').pop()?.replace(/\?.*/, '') ?? 'img';
-    // v2: AVIF quality changed, so images cached with the old setting aren't served
-    return `_image-cache/v2/${fmt}/${w}x${h ?? '0'}_q${q}_${fit}/${hash}_${basename}.${fmt}`;
+    const basename = url.split('/').pop() ?? 'img';
+    // v3: keyed on the image's path, without its query string
+    return `_image-cache/v3/${fmt}/${w}x${h ?? '0'}_q${q}_${fit}/${hash}_${basename}.${fmt}`;
 }
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
@@ -151,8 +157,22 @@ function pickOutputFormat(acceptHeader: string | undefined) {
  * });
  * ```
  */
-const POSTS_URL = 'https://fluindotio-website-93127.firebaseio.com/posts.json';
-const POST_URL = (id: string) => `https://fluindotio-website-93127.firebaseio.com/posts/${id}.json`;
+/** Read a path of the realtime db with the admin SDK, giving up after FETCH_TIMEOUT_MS */
+async function readDatabase<T>(path: string): Promise<T | null> {
+    if (!database) {
+        throw new Error('The database is unavailable');
+    }
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`Reading ${path} timed out`)), FETCH_TIMEOUT_MS);
+    });
+    try {
+        return (await Promise.race([database.ref(path).get(), timeout])).val();
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 const VALID_POST_ID = /^[A-Za-z0-9_-]+$/;
 
 /**
@@ -175,12 +195,7 @@ async function getPostsFromFirebase(): Promise<Record<string, StoredPost>> {
     }
 
     postsInFlight ??= (async () => {
-        const response = await fetch(POSTS_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-        if (!response.ok) {
-            throw new Error(`Firebase returned ${response.status}`);
-        }
-
-        const data = (await response.json()) ?? {};
+        const data = (await readDatabase<Record<string, StoredPost>>('posts')) ?? {};
         postsCache = { data, timestamp: Date.now() };
         return data;
     })().finally(() => {
@@ -204,11 +219,7 @@ async function getPostFromFirebase(id: string): Promise<StoredPost | null> {
         return posts[id];
     }
 
-    const response = await fetch(POST_URL(id), { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (!response.ok) {
-        throw new Error(`Firebase returned ${response.status}`);
-    }
-    return response.json();
+    return readDatabase<StoredPost>(`posts/${id}`);
 }
 
 app.get('/api/posts', async (_req, res) => {
@@ -336,7 +347,8 @@ app.get('/api/image', async (req, res) => {
     const format = pickOutputFormat(req.headers.accept);
     const contentType = `image/${format}` as const;
 
-    const cacheKey = imageCacheKey(source, width, height, quality, fit, format);
+    const sourcePath = remoteUrl.origin + remoteUrl.pathname;
+    const cacheKey = imageCacheKey(sourcePath, width, height, quality, fit, format);
 
     // ── L1: in-memory LRU cache ──────────────────────────────────────────────
     const cached = memCache.get(cacheKey);
@@ -351,7 +363,7 @@ app.get('/api/image', async (req, res) => {
         return;
     }
 
-    const storagePath = imageCachePath(source, width, height, quality, fit, format);
+    const storagePath = imageCachePath(sourcePath, width, height, quality, fit, format);
 
     async function loadOrProcess(): Promise<{ buf: Buffer; cacheStatus: string }> {
         // ── L2: Firebase Storage cache ──────────────────────────────────────
@@ -718,7 +730,6 @@ app.post('/api/admin/markdown-reads/enrich', async (req, res) => {
     }
 });
 
-const LINKS_URL = 'https://fluindotio-website-93127.firebaseio.com/links.json';
 /** Short, so a link changed in the admin takes effect within a minute */
 const LINKS_TTL_MS = 30 * 1000;
 let linksCache: { data: Record<string, QuickLink>; timestamp: number } | null = null;
@@ -731,12 +742,7 @@ async function getLinksFromFirebase(): Promise<Record<string, QuickLink>> {
     }
 
     linksInFlight ??= (async () => {
-        const response = await fetch(LINKS_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-        if (!response.ok) {
-            throw new Error(`Firebase returned ${response.status}`);
-        }
-
-        const data = (await response.json()) ?? {};
+        const data = (await readDatabase<Record<string, QuickLink>>('links')) ?? {};
         linksCache = { data, timestamp: Date.now() };
         return data;
     })().finally(() => {
