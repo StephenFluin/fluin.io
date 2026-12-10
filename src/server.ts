@@ -766,9 +766,8 @@ app.get('/:slug', async (req, res, next) => {
             next();
             return;
         }
-        // Permanent, but browsers and CDNs must check back so the target can be changed later
-        res.setHeader('Cache-Control', 'no-cache');
-        res.redirect(301, url);
+        // Temporary, so browsers and CDNs ask again and the target can be changed later
+        res.redirect(302, url);
     } catch (error) {
         // If links can't be loaded, the rest of the site should still work
         console.error('Quick links error', error);
