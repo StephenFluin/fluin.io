@@ -32,6 +32,9 @@ import { loggedMarkdownReads } from './markdown-read-logs';
 import { parseTags, tagSlug } from './app/shared/post-tags';
 import { isValidLinkTarget, slugProblem, type QuickLink } from './app/shared/quick-links';
 import { createProjectInfoCache } from './project-info';
+import { createMcpRouter } from './mcp/mcp';
+import { createOAuth } from './mcp/oauth';
+import { createPostStore } from './mcp/post-store';
 
 /** The one account allowed into the admin (matches database.rules.json and the admin's AuthService) */
 const ADMIN_UID = 'uFgljRJxq9Th4bkTIaDsQFwJuhJ2';
@@ -117,6 +120,23 @@ app.use((req, res, next) => {
 });
 
 const angularApp = new AngularNodeAppEngine();
+
+/**
+ * The MCP server at /mcp, for drafting posts from an AI assistant, and the OAuth endpoints apps use to connect to it.
+ * The consent page they send the admin to is /admin/authorize.
+ */
+const oauth = createOAuth({ getDatabase: () => database, isAdminRequest });
+app.use(oauth.router);
+app.use(
+    '/mcp',
+    createMcpRouter(
+        createPostStore(
+            () => database,
+            () => (postsCache = null)
+        ),
+        oauth.verifyAccessToken
+    )
+);
 
 /** A post as stored in the realtime db */
 interface StoredPost {

@@ -3,8 +3,10 @@ import { Post } from '../../shared/post.service';
 import { parseTags } from '../../shared/post-tags';
 import { FirebaseService } from '../firebase.service';
 
-/** Firebase keys can't contain . # $ [ ] or /, and "new" is the editor's create route. */
+/** Firebase keys can't contain . # $ [ ] or /. */
 const VALID_SLUG = /^[A-Za-z0-9_-]{3,}$/;
+/** The admin's own pages (/admin/new, /admin/links...), so a post there could never be opened */
+const RESERVED_SLUGS = new Set(['new', 'links', 'traffic', 'authorize', 'connections']);
 
 @Injectable()
 export class EditablePostService {
@@ -12,8 +14,8 @@ export class EditablePostService {
 
     /** Returns an error message, or null if the post can be saved */
     validate(post: Post): string | null {
-        if (!post.id || !VALID_SLUG.test(post.id) || post.id === 'new') {
-            return 'The slug must be at least 3 letters, numbers, dashes, or underscores (and not "new").';
+        if (!post.id || !VALID_SLUG.test(post.id) || RESERVED_SLUGS.has(post.id)) {
+            return `The slug must be at least 3 letters, numbers, dashes, or underscores (and not ${[...RESERVED_SLUGS].join(', ')}).`;
         }
         return null;
     }

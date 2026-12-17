@@ -4,8 +4,20 @@
     {
       "name": "ssr",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["-c", "source ~/.nvm/nvm.sh >/dev/null && nvm use 24 >/dev/null && node dist/fluin-io/server/server.mjs"],
+      "runtimeArgs": [
+        "-c",
+        "source ~/.nvm/nvm.sh >/dev/null && nvm use 24 >/dev/null && node dist/fluin-io/server/server.mjs"
+      ],
       "port": 4000
+    },
+    {
+      "name": "ssr-emulator",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "source ~/.nvm/nvm.sh >/dev/null && nvm use 24 >/dev/null && FIREBASE_DATABASE_EMULATOR_HOST=127.0.0.1:9000 PORT=4100 node dist/fluin-io/server/server.mjs"
+      ],
+      "port": 4100
     }
   ]
 }

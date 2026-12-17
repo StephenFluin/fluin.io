@@ -2,6 +2,8 @@ import { Route } from '@angular/router';
 
 import { AdminComponent } from './admin.component';
 import { AdminShellComponent } from './admin-shell.component';
+import { AuthorizeComponent } from './authorize.component';
+import { ConnectionsComponent } from './connections.component';
 import { EditPostComponent } from './edit-post.component';
 import { QuickLinksComponent } from './quick-links.component';
 import { TrafficComponent } from './traffic.component';
@@ -46,6 +48,9 @@ export const AdminRoutes: Route[] = [
             // Before :id, so it isn't taken for a post
             { path: 'links', component: QuickLinksComponent, title: 'Quick links' },
             { path: 'traffic', component: TrafficComponent, title: 'LLM Traffic' },
+            // Where MCP clients send the admin to approve them (the OAuth authorization endpoint)
+            { path: 'authorize', component: AuthorizeComponent, title: 'Connect an app' },
+            { path: 'connections', component: ConnectionsComponent, title: 'Connected apps' },
             {
                 path: ':id',
                 component: EditPostComponent,
