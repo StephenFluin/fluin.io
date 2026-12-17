@@ -1,11 +1,28 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { isPublished, publishedAt } from './post-dates.ts';
+import { isPostDate, isPublished, publishedAt } from './post-dates.ts';
 
 test('posts without a date are drafts', () => {
     assert.equal(isPublished({}), false);
     assert.equal(isPublished({ date: '' }), false);
+    assert.equal(isPublished({ date: undefined }), false);
+    assert.equal(isPublished({ date: null }), false);
+});
+
+test('posts with a malformed date are drafts, even though they sort before today', () => {
+    for (const date of [' ', '   ', '0', '2020', '2020-01', '2020-1-5', ' 2020-01-05', '2020-01-05 ', '2020/01/05', 'TBD']) {
+        assert.equal(isPublished({ date }), false, JSON.stringify(date));
+    }
+    assert.equal(isPublished({ date: 20200105 }), false);
+});
+
+test('isPostDate accepts only real calendar dates', () => {
+    assert.equal(isPostDate('2024-02-29'), true);
+    assert.equal(isPostDate('2026-02-29'), false);
+    assert.equal(isPostDate('2026-13-01'), false);
+    assert.equal(isPostDate('2026-04-31'), false);
+    assert.equal(isPostDate('2026-12-17'), true);
 });
 
 test('posts go live at midnight in Chicago, not UTC', (t) => {

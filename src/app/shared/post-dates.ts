@@ -16,9 +16,27 @@ function todayInPublishTimeZone() {
     return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
-/** A post is published once its date has arrived. Posts without a date are drafts. */
-export function isPublished(post: { date?: string }): boolean {
-    return !!post.date && post.date <= todayInPublishTimeZone();
+/** Whether a value is a real calendar date written YYYY-MM-DD, the only form a post date may take */
+export function isPostDate(date: unknown): date is string {
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return false;
+    }
+    // Rejects dates like 2026-02-30, which Date.parse would roll over to March
+    const parsed = new Date(`${date}T00:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date);
+}
+
+/**
+ * A post is published once its date has arrived. Posts without a date are drafts, and so is anything whose date
+ * isn't a real YYYY-MM-DD date (a stray space or "TBD"), so a post never goes live by accident.
+ */
+export function isPublished(post: { date?: unknown }): boolean {
+    return isPostDate(post.date) && post.date <= todayInPublishTimeZone();
+}
+
+/** Today's date in the publishing time zone, YYYY-MM-DD */
+export function publishToday() {
+    return todayInPublishTimeZone();
 }
 
 /** The publishing time zone's offset from UTC at a given moment, in milliseconds (e.g. -5 hours in summer) */

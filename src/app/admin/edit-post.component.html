@@ -28,7 +28,7 @@
         <div class="field">
             <label for="post-date">Date</label>
             <input id="post-date" type="date" [(ngModel)]="post.date" (ngModelChange)="edited(post)" />
-            <span class="hint muted">Future dates stay unpublished</span>
+            <span class="hint muted">No date keeps it a draft; future dates stay unpublished</span>
         </div>
         <div class="field cover-field">
             <label for="post-image">Cover image URL</label>
