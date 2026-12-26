@@ -39,6 +39,15 @@ export const routes: Routes = [
                 'Apps and experiments built and maintained by Stephen Fluin, mostly with Angular and Firebase, and what each one is built with.',
         },
     },
+    {
+        path: 'llm-traffic',
+        loadComponent: () => import('./pages/llm-traffic.component').then((m) => m.LlmTrafficComponent),
+        title: 'Who actually reads llms.txt? | fluin.io',
+        data: {
+            description:
+                "Live counts of which AI crawlers and agents read fluin.io's llms.txt and the Markdown versions of its posts: reads per day, by agent, and by page.",
+        },
+    },
     { path: 'admin', loadChildren: () => import('./admin/admin.routes').then((m) => m.AdminRoutes) },
     {
         path: '**',

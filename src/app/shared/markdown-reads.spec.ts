@@ -9,6 +9,7 @@ import {
     enrichReads,
     lastDays,
     markdownReadTarget,
+    publicTraffic,
     readCountPaths,
     topAgent,
     unknownReads,
@@ -104,4 +105,71 @@ test('reads counted as other before the fix are relabeled unknown, then enriched
     assert.deepEqual(result.reads.posts?.['a']?.agents, { unknown: 1, Meta: 1 });
     assert.deepEqual(result.reads.days?.['d']?.agents, { unknown: 1, Meta: 1 });
     assert.equal(unknownReads(result.reads), 1);
+});
+
+const AGENTS = new Set(['ClaudeBot', 'Bingbot', 'Meta-ExternalAgent', 'unknown', 'other', 'browser']);
+
+test('the public summary has totals, days, agents and published pages only', () => {
+    const reads = {
+        llms: { total: 5, lastRead: 1, agents: { ClaudeBot: 3, unknown: 2 } },
+        posts: {
+            'state-of-ssr': { total: 4, lastRead: 2, agents: { Bingbot: 3, unknown: 1 } },
+            'secret-draft': { total: 2, lastRead: 3, agents: { ClaudeBot: 2 } },
+        },
+        days: {
+            '2026-12-02': { total: 6, agents: { ClaudeBot: 5, unknown: 1 } },
+            '2026-12-04': { total: 5, agents: { Bingbot: 3, unknown: 2 } },
+        },
+        enrichedThrough: '2026-12-04T00:00:00Z',
+        enrichedAt: 5,
+    };
+    const traffic = publicTraffic(reads, [{ id: 'state-of-ssr', title: 'The state of SSR' }, { id: 'unread' }], AGENTS, new Date('2026-12-05T18:00:00Z'));
+
+    assert.equal(traffic.since, '2026-12-02');
+    assert.equal(traffic.through, '2026-12-05');
+    assert.equal(traffic.total, 11);
+    assert.equal(traffic.last7Days, 11);
+    assert.equal(traffic.llmsTxt, 5);
+    assert.equal(traffic.unidentified, 3);
+    assert.deepEqual(traffic.days, [
+        { date: '2026-12-02', count: 6 },
+        { date: '2026-12-03', count: 0 },
+        { date: '2026-12-04', count: 5 },
+        { date: '2026-12-05', count: 0 },
+    ]);
+    assert.deepEqual(traffic.agents, [
+        { agent: 'ClaudeBot', count: 5 },
+        { agent: 'Bingbot', count: 3 },
+        { agent: 'unknown', count: 3 },
+    ]);
+    assert.deepEqual(traffic.pages, [
+        { path: '/llms.txt', title: '/llms.txt', count: 5, topAgent: 'ClaudeBot' },
+        { path: '/blog/state-of-ssr', title: 'The state of SSR', count: 4, topAgent: 'Bingbot' },
+    ]);
+    // Nothing about the unpublished post, read times or the pull leaves the server
+    const sent = JSON.stringify(traffic);
+    for (const hidden of ['secret-draft', 'lastRead', 'enriched']) {
+        assert.ok(!sent.includes(hidden), hidden);
+    }
+});
+
+test('the public summary only names agents the server assigns', () => {
+    const reads = { llms: { total: 4, agents: { 'Mozilla-5-0 (evil)': 1, other: 2, browser: 1 } } };
+    // Before the first pull, `other` meant the server couldn't tell
+    assert.deepEqual(publicTraffic(reads, [], AGENTS).agents, [
+        { agent: 'unknown', count: 2 },
+        { agent: 'browser', count: 1 },
+        { agent: 'other', count: 1 },
+    ]);
+    assert.deepEqual(publicTraffic({ ...reads, enrichedThrough: 'x' }, [], AGENTS).agents, [
+        { agent: 'other', count: 3 },
+        { agent: 'browser', count: 1 },
+    ]);
+});
+
+test('the public summary of no reads is empty', () => {
+    const traffic = publicTraffic(null, [{ id: 'state-of-ssr' }], AGENTS);
+    assert.equal(traffic.since, null);
+    assert.equal(traffic.total, 0);
+    assert.deepEqual([traffic.days, traffic.agents, traffic.pages], [[], [], []]);
 });

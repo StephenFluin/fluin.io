@@ -23,11 +23,14 @@ import {
     UNKNOWN_AGENT,
     dayKey,
     enrichReads,
+    publicTraffic,
     readCountPaths,
     unknownReads,
     type MarkdownReadTarget,
     type MarkdownReads,
+    type PublicTraffic,
 } from './app/shared/markdown-reads';
+import { AGENT_NAMES } from './app/shared/user-agents';
 import { loggedMarkdownReads } from './markdown-read-logs';
 import { parseTags, tagSlug } from './app/shared/post-tags';
 import { isValidLinkTarget, slugProblem, type QuickLink } from './app/shared/quick-links';
@@ -533,6 +536,7 @@ app.get('/sitemap.xml', async (_req, res) => {
             { path: '/blog', lastmod: newestPost },
             { path: '/bio' },
             { path: '/projects', lastmod: newestProject },
+            { path: '/llm-traffic' },
             ...posts.map((post) => ({ path: `/blog/${post.id}`, lastmod: post.date })),
             ...topicPages(posts),
         ];
@@ -785,6 +789,46 @@ app.post('/api/admin/markdown-reads/enrich', async (req, res) => {
     } catch (error) {
         console.error('Markdown read enrich error', error);
         res.status(502).type('text/plain').send(error instanceof Error ? error.message : 'Unable to read the request logs.');
+    }
+});
+
+/**
+ * The public summary of those counts, for /llm-traffic. The counts themselves stay admin-only in the database; this
+ * sends totals only, and names no page but /llms.txt and published posts (see publicTraffic). Kept for five minutes,
+ * so visitors never wait on the database and can't make the server read it more often than that.
+ */
+const TRAFFIC_TTL_MS = 5 * 60 * 1000;
+let trafficCache: { data: PublicTraffic; timestamp: number } | null = null;
+let trafficInFlight: Promise<PublicTraffic> | null = null;
+
+async function getPublicTraffic(): Promise<PublicTraffic> {
+    if (trafficCache && Date.now() - trafficCache.timestamp < TRAFFIC_TTL_MS) {
+        return trafficCache.data;
+    }
+
+    trafficInFlight ??= (async () => {
+        const [reads, posts] = await Promise.all([
+            readDatabase<MarkdownReads>(MARKDOWN_READS_PATH),
+            getPostsFromFirebase(),
+        ]);
+        const data = publicTraffic(reads, publishedPosts(posts), AGENT_NAMES);
+        trafficCache = { data, timestamp: Date.now() };
+        return data;
+    })().finally(() => {
+        trafficInFlight = null;
+    });
+
+    return trafficInFlight;
+}
+
+app.get('/api/llm-traffic', async (_req, res) => {
+    try {
+        const traffic = await getPublicTraffic();
+        res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300, stale-while-revalidate=600');
+        res.json(traffic);
+    } catch (error) {
+        console.error('LLM traffic error', error);
+        res.status(500).send('Unable to load traffic.');
     }
 });
 

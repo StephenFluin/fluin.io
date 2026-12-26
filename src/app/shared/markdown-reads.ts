@@ -183,3 +183,135 @@ export function enrichReads(reads: MarkdownReads, logged: LoggedRead[], options:
 export function unknownReads(reads: MarkdownReads) {
     return [reads.llms, ...Object.values(reads.posts ?? {})].reduce((sum, counts) => sum + (counts?.agents?.[UNKNOWN_AGENT] ?? 0), 0);
 }
+
+/** The most days of history the page charts */
+export const PUBLIC_TRAFFIC_DAYS = 90;
+/** The most pages listed */
+export const PUBLIC_TRAFFIC_PAGES = 15;
+
+/** An agent name that isn't one the server assigns is shown as this */
+const OTHER_AGENT = 'other';
+
+export interface PublicTraffic {
+    /** The first day with a counted read (YYYY-MM-DD, US Central), or null if nothing has been counted */
+    since: string | null;
+    /** The last day counted (today, US Central) */
+    through: string;
+    total: number;
+    last7Days: number;
+    last30Days: number;
+    /** Reads of /llms.txt itself; the rest are posts */
+    llmsTxt: number;
+    /** Reads whose agent hasn't been matched to a request log entry yet */
+    unidentified: number;
+    /** Every day from `since` (at most PUBLIC_TRAFFIC_DAYS back) to `through`, oldest first, including days with none */
+    days: { date: string; count: number }[];
+    /** Most reads first */
+    agents: { agent: string; count: number }[];
+    /** /llms.txt and published posts, most read first, at most PUBLIC_TRAFFIC_PAGES */
+    pages: { path: string; title: string; count: number; topAgent: string | null }[];
+}
+
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+interface AgentOptions {
+    names: ReadonlySet<string>;
+    legacyOther: boolean;
+}
+
+function count(value: unknown) {
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+/**
+ * Counts per agent with only the names the server assigns; anything else is added to `other`. Before the first
+ * "Pull data", `other` held reads the server couldn't name, so those are unknown.
+ */
+function publicAgents(counts: ReadCounts | undefined, { names, legacyOther }: AgentOptions, into = new Map<string, number>()) {
+    for (const [name, value] of Object.entries(counts?.agents ?? {})) {
+        let agent = names.has(name) ? name : OTHER_AGENT;
+        if (agent === OTHER_AGENT && legacyOther && name === OTHER_AGENT) {
+            agent = UNKNOWN_AGENT;
+        }
+        const reads = count(value);
+        if (reads) {
+            into.set(agent, (into.get(agent) ?? 0) + reads);
+        }
+    }
+    return into;
+}
+
+function sorted(totals: Map<string, number>) {
+    return [...totals]
+        .map(([agent, count]) => ({ agent, count }))
+        .sort((a, b) => b.count - a.count || a.agent.localeCompare(b.agent));
+}
+
+/** The named agent that read a page most, ignoring reads nobody has been matched to */
+function topNamedAgent(counts: ReadCounts, options: AgentOptions) {
+    return sorted(publicAgents(counts, options)).find((row) => row.agent !== UNKNOWN_AGENT)?.agent ?? null;
+}
+
+/**
+ * The public summary of the counts, shown at /llm-traffic and served by /api/llm-traffic. Only totals leave the
+ * server: no times of individual reads, no agent the server doesn't name itself, and no page that isn't a published
+ * post.
+ *
+ * `published` is the posts the public can see. Reads of anything else (a post since unpublished or deleted) still
+ * count toward the totals, but the page isn't named. `agentNames` is the names the server assigns (AGENT_NAMES).
+ */
+export function publicTraffic(
+    reads: MarkdownReads | null,
+    published: { id?: string; title?: string }[],
+    agentNames: ReadonlySet<string>,
+    now = new Date()
+): PublicTraffic {
+    const options: AgentOptions = { names: agentNames, legacyOther: !reads?.enrichedThrough };
+    const posts = Object.entries(reads?.posts ?? {});
+    const llmsTxt = count(reads?.llms?.total);
+    const total = llmsTxt + posts.reduce((sum, [, counts]) => sum + count(counts?.total), 0);
+
+    const agentCounts = new Map<string, number>();
+    for (const counts of [reads?.llms, ...posts.map(([, counts]) => counts)]) {
+        publicAgents(counts, options, agentCounts);
+    }
+
+    const recent = lastDays(now, PUBLIC_TRAFFIC_DAYS);
+    const through = recent[recent.length - 1];
+    const counted = Object.keys(reads?.days ?? {})
+        .filter((day) => DAY_KEY.test(day) && day <= through && count(reads?.days?.[day]?.total))
+        .sort();
+    const since = counted[0] ?? null;
+    const dayCount = (date: string) => count(reads?.days?.[date]?.total);
+    const sum = (dates: string[]) => dates.reduce((all, date) => all + dayCount(date), 0);
+
+    const pages: PublicTraffic['pages'] = [];
+    if (reads?.llms && llmsTxt) {
+        pages.push({ path: '/llms.txt', title: '/llms.txt', count: llmsTxt, topAgent: topNamedAgent(reads.llms, options) });
+    }
+    for (const post of published) {
+        const counts = post.id && Object.hasOwn(reads?.posts ?? {}, post.id) ? reads!.posts![post.id] : undefined;
+        if (post.id && counts && count(counts.total)) {
+            pages.push({
+                path: `/blog/${post.id}`,
+                title: post.title || post.id,
+                count: count(counts.total),
+                topAgent: topNamedAgent(counts, options),
+            });
+        }
+    }
+    pages.sort((a, b) => b.count - a.count || a.path.localeCompare(b.path));
+
+    return {
+        since,
+        through,
+        total,
+        last7Days: sum(recent.slice(-7)),
+        last30Days: sum(recent.slice(-30)),
+        llmsTxt,
+        unidentified: agentCounts.get(UNKNOWN_AGENT) ?? 0,
+        days: since ? recent.filter((date) => date >= since).map((date) => ({ date, count: dayCount(date) })) : [],
+        agents: sorted(agentCounts),
+        pages: pages.slice(0, PUBLIC_TRAFFIC_PAGES),
+    };
+}

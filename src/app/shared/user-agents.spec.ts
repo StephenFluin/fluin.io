@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { agentName } from './user-agents.ts';
+import { AGENT_NAMES, agentName } from './user-agents.ts';
 
 test('AI crawlers and assistants are named', () => {
     assert.equal(agentName('Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot'), 'GPTBot');
@@ -25,4 +25,10 @@ test('everything else is a browser, another bot, or other', () => {
     assert.equal(agentName('SomeNewCrawler/1.0'), 'other-bot');
     assert.equal(agentName('my-script/1.0'), 'other');
     assert.equal(agentName(undefined), 'unknown');
+});
+
+test('every name agentName returns is listed in AGENT_NAMES', () => {
+    for (const userAgent of ['GPTBot/1.2', 'bingbot/2.0', 'meta-externalagent/1.1', 'curl/8.5.0', 'undici', 'SomeNewCrawler/1.0', 'Mozilla/5.0 Chrome', 'my-script/1.0', undefined]) {
+        assert.ok(AGENT_NAMES.has(agentName(userAgent)), String(userAgent));
+    }
 });

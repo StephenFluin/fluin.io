@@ -37,6 +37,15 @@ const KNOWN_AGENTS: [token: string, name: string][] = [
     ['Go-http-client', 'go-http-client'],
 ];
 
+/** Every name agentName() can return (a new one must be added here to show on the public traffic page) */
+export const AGENT_NAMES: ReadonlySet<string> = new Set([
+    ...KNOWN_AGENTS.map(([, name]) => name),
+    'unknown',
+    'other-bot',
+    'browser',
+    'other',
+]);
+
 export function agentName(userAgent: string | undefined): string {
     if (!userAgent) {
         return 'unknown';

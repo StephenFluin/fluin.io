@@ -7,7 +7,7 @@ export interface QuickLink {
 const VALID_SLUG = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
 /** Top-level paths the site already uses, which a quick link must not hide */
-const RESERVED_SLUGS = new Set(['admin', 'api', 'assets', 'bio', 'blog', 'internal', 'projects']);
+const RESERVED_SLUGS = new Set(['admin', 'api', 'assets', 'bio', 'blog', 'internal', 'llm-traffic', 'projects']);
 
 /** Why `slug` can't be used for a quick link, or null if it can */
 export function slugProblem(slug: string): string | null {
