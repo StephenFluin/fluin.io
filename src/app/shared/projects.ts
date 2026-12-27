@@ -1,7 +1,7 @@
 export type Framework = 'Angular' | 'Eleventy';
 export type Rendering = 'ssr' | 'ssg' | 'client' | 'static';
 export type Host = 'app-hosting' | 'firebase-hosting' | 'github-pages';
-export type DataStore = 'rtdb' | 'firestore' | 'storage' | 'mariadb';
+export type DataStore = 'rtdb' | 'firestore' | 'storage' | 'mariadb' | 'sqlite';
 
 /** What a project is built with. Each field is detected from GitHub, then the live site, then hardcoded. */
 export interface ProjectTech {
@@ -56,6 +56,7 @@ export const DATA_STORE_LABELS: Record<DataStore, string> = {
     firestore: 'Firestore',
     storage: 'Cloud Storage',
     mariadb: 'MariaDB',
+    sqlite: 'SQLite',
 };
 
 /** Shared with the server, which only looks up repos listed here */
@@ -204,6 +205,17 @@ export const PROJECTS: Project[] = [
         repo: 'StephenFluin/watcher',
         privateRepo: true,
         tech: { dataStores: ['mariadb'] },
+    },
+    {
+        name: 'Ministodon',
+        imageSrc: '/assets/images/projects/ministodon.avif',
+        imageAlt: 'Screenshot of a Ministodon profile page on developers.live',
+        description:
+            'Ministodon is a small open source ActivityPub server for a handful of accounts: one Rust binary with an Angular web app built in and a single SQLite file. It runs my Mastodon-compatible home at developers.live in about 10 MB of memory.',
+        url: 'https://developers.live',
+        repo: 'StephenFluin/ministodon',
+        repoDir: 'web',
+        tech: { dataStores: ['sqlite'] },
     },
     {
         name: 'TrollAttack',

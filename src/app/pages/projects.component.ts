@@ -88,7 +88,7 @@ function techBadges(info: ProjectInfo): TechBadge[] {
     for (const store of info.dataStores ?? []) {
         badges.push({
             label: DATA_STORE_LABELS[store],
-            icon: store === 'mariadb' ? undefined : 'firebase',
+            icon: store === 'mariadb' || store === 'sqlite' ? undefined : 'firebase',
         });
     }
     return badges;
