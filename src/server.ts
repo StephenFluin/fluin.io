@@ -5,7 +5,7 @@ import {
     writeResponseToNodeResponse,
 } from '@angular/ssr/node';
 import express from 'express';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import compression from 'compression';
 import sharp from 'sharp';
@@ -96,7 +96,12 @@ function imageCachePath(url: string, w: number, h: number | undefined, q: number
     return `_image-cache/v3/${fmt}/${w}x${h ?? '0'}_q${q}_${fit}/${hash}_${basename}.${fmt}`;
 }
 
-const browserDistFolder = join(import.meta.dirname, '../browser');
+/**
+ * The executable that `npm run build:bun` makes has this file inside it, under Bun's virtual `/$bunfs/` path, while the
+ * browser files stay on disk. It is written next to server.mjs, so both find them from their own folder.
+ */
+const serverFolder = import.meta.url.startsWith('file:///$bunfs/') ? dirname(process.execPath) : import.meta.dirname;
+const browserDistFolder = join(serverFolder, '../browser');
 
 const app = express();
 app.disable('x-powered-by');

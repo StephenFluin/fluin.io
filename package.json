@@ -5,9 +5,11 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
+    "build:bun": "ng build && bun build --compile --aot --target=bun --asset node_modules/@img dist/fluin-io/server/server.mjs --outfile dist/fluin-io/server/fluin-io",
     "watch": "ng build --watch --configuration development",
     "test": "tsc -p tsconfig.spec.json && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/**/*.spec.ts\"",
     "serve:ssr:fluin-io": "node dist/fluin-io/server/server.mjs",
+    "serve:bun": "dist/fluin-io/server/fluin-io",
     "generate:code-theme": "node scripts/generate-code-theme.mts"
   },
   "private": true,
@@ -43,6 +45,7 @@
     "@types/express": "^5.0.1",
     "@types/node": "^24.19.2",
     "baseline-browser-mapping": "^2.10.20",
+    "bun": "1.5.0",
     "typescript": "~6.0.3"
   },
   "prettier": {

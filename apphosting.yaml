@@ -1,7 +1,10 @@
 scripts:
   # A failing test fails the build, so the rollout never starts
-  buildCommand: npm test && ng build
-  runCommand: npm run serve:ssr:fluin-io
+  # build:bun compiles the server to one executable with Bun's ahead-of-time compiler, which is experimental.
+  # To go back to Node, use `npm test && ng build` and `npm run serve:ssr:fluin-io`
+  buildCommand: npm test && npm run build:bun
+  # Not through npm, so the server gets the signals and starts without waiting for npm
+  runCommand: dist/fluin-io/server/fluin-io
 
 env:
   # Fine-grained GitHub token (read-only) for project info on /projects. Set with: firebase apphosting:secrets:set GITHUB_TOKEN
