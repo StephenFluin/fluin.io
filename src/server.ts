@@ -13,7 +13,14 @@ import { initializeApp, getApps } from 'firebase-admin/app';
 import { getStorage } from 'firebase-admin/storage';
 import { getAuth } from 'firebase-admin/auth';
 import { getDatabaseWithUrl, ServerValue, type Database, type Reference } from 'firebase-admin/database';
-import { ALLOWED_IMAGE_QUALITIES, ALLOWED_IMAGE_SIZES, isOptimizableImage } from './app/shared/image-url';
+import {
+    ALLOWED_IMAGE_QUALITIES,
+    ALLOWED_IMAGE_SIZES,
+    UNCROPPED_IMAGE_WIDTHS,
+    coverSize,
+    isOptimizableImage,
+} from './app/shared/image-url';
+import { fetchImageSize } from './image-size';
 import { isPublished, publishedAt } from './app/shared/post-dates';
 import { getMarkdownRenderer } from './app/shared/markdown';
 import { summarizeMarkdown } from './app/shared/plain-text';
@@ -140,7 +147,9 @@ app.use(
     createMcpRouter(
         createPostStore(
             () => database,
-            () => (postsCache = null)
+            () => (postsCache = null),
+            // Only our own bucket's images are fetched, like /api/image
+            async (url) => (isOptimizableImage(url) ? fetchImageSize(url) : null)
         ),
         oauth.verifyAccessToken
     )
@@ -152,6 +161,8 @@ interface StoredPost {
     title?: string;
     date?: string;
     image?: string;
+    imageWidth?: number;
+    imageHeight?: number;
     body?: string;
     tags?: string;
 }
@@ -299,7 +310,17 @@ app.get('/api/posts/:id', async (req, res) => {
         const markdown = await getMarkdownRenderer();
         const renderedBody = typeof post.body === 'string' ? await markdown.render(post.body) : '';
         const { id: postId, title, date, image, body, tags } = post;
-        const responsePost = { id: postId, title, date, image, body, tags, renderedBody };
+        const size = coverSize(post);
+        const responsePost = {
+            id: postId,
+            title,
+            date,
+            image,
+            ...(size ? { imageWidth: size.width, imageHeight: size.height } : {}),
+            body,
+            tags,
+            renderedBody,
+        };
 
         res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
         res.json(responsePost);
@@ -365,13 +386,16 @@ app.get('/api/image', async (req, res) => {
 
     // Only serve the sizes the app uses, so the cache can't be filled with arbitrary variants
     const width = Number(req.query['w']);
-    const height = Number(req.query['h']);
     const quality = Number(req.query['q']);
-    if (!ALLOWED_IMAGE_SIZES.has(`${width}x${height}`) || !ALLOWED_IMAGE_QUALITIES.has(quality)) {
+    const fit = parseFit(req.query['fit']);
+    // Without a height the image keeps its own shape, scaled down to the width
+    const uncropped = fit === 'inside' && req.query['h'] === undefined;
+    const height = uncropped ? undefined : Number(req.query['h']);
+    const sizeAllowed = uncropped ? UNCROPPED_IMAGE_WIDTHS.includes(width) : ALLOWED_IMAGE_SIZES.has(`${width}x${height}`);
+    if (!sizeAllowed || !ALLOWED_IMAGE_QUALITIES.has(quality)) {
         res.status(400).send('Unsupported image size or quality.');
         return;
     }
-    const fit = parseFit(req.query['fit']);
     const format = pickOutputFormat(req.headers.accept);
     const contentType = `image/${format}` as const;
 

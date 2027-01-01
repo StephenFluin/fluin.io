@@ -5,6 +5,7 @@
 // date is given, a date that would publish the post at once needs an explicit confirmation, and posts that are
 // already live can't be changed here at all (edit those in the admin).
 import type { Database } from 'firebase-admin/database';
+import type { CoverSize } from '../app/shared/image-url';
 import { isPostDate, isPublished, publishToday } from '../app/shared/post-dates';
 import { postSlug } from '../app/shared/post-slug';
 import { parseTags } from '../app/shared/post-tags';
@@ -15,6 +16,9 @@ export interface StoredPost {
     title?: string;
     date?: string;
     image?: string;
+    /** The cover's pixel size, so the post page can show it uncropped. null when unknown. */
+    imageWidth?: number | null;
+    imageHeight?: number | null;
     body?: string;
     tags?: string;
 }
@@ -47,7 +51,12 @@ export interface PostChanges {
     image?: string;
 }
 
-export function createPostStore(getDatabase: () => Database | null, onChange: () => void) {
+export function createPostStore(
+    getDatabase: () => Database | null,
+    onChange: () => void,
+    /** Measures a cover image, or returns null if it can't be */
+    measureCover: (url: string) => Promise<CoverSize | null> = async () => null
+) {
     const db = () => {
         const database = getDatabase();
         if (!database) {
@@ -97,6 +106,12 @@ export function createPostStore(getDatabase: () => Database | null, onChange: ()
         return value;
     }
 
+    /** The fields that record a cover's size. null clears what was stored for the previous cover. */
+    async function coverSizeFields(image: string) {
+        const size = image ? await measureCover(image) : null;
+        return { imageWidth: size?.width ?? null, imageHeight: size?.height ?? null };
+    }
+
     function normalizeTags(tags: string[] | string | undefined) {
         return parseTags(Array.isArray(tags) ? tags.join(',') : tags).join(', ');
     }
@@ -112,10 +127,12 @@ export function createPostStore(getDatabase: () => Database | null, onChange: ()
                 `"${id}" can't be a slug: use 3-100 letters, numbers, dashes or underscores (not ${[...RESERVED_SLUGS].join(', ')}).`
             );
         }
+        const image = input.image?.trim() ?? '';
         const post: StoredPost = {
             id,
             title,
-            image: input.image?.trim() ?? '',
+            image,
+            ...(await coverSizeFields(image)),
             date: checkDate(input.date, input.confirmPublish),
             body: cleanText(input.body ?? '', MAX_BODY, 'body'),
             tags: normalizeTags(input.tags),
@@ -165,6 +182,7 @@ export function createPostStore(getDatabase: () => Database | null, onChange: ()
         }
         if (changes.image !== undefined) {
             fields.image = changes.image.trim();
+            Object.assign(fields, await coverSizeFields(fields.image));
         }
         if (changes.date !== undefined) {
             fields.date = checkDate(changes.date, changes.confirmPublish);

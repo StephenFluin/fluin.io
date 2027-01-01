@@ -13,6 +13,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { isPublished } from '../shared/post-dates';
 import { postSlug } from '../shared/post-slug';
+import { coverSize } from '../shared/image-url';
 import { Post } from '../shared/post.service';
 import { EditablePostService } from './shared/editable-post.service';
 import { FirebaseService } from './firebase.service';
@@ -83,6 +84,9 @@ export class EditPostComponent {
      * have a slug, so retitling a published post doesn't silently change its URL.
      */
     private autoSlug = true;
+    /** Settles once the current cover image has been measured, so a save doesn't race it */
+    private coverMeasured: Promise<void> = Promise.resolve();
+    protected readonly coverSize = coverSize;
     /** Which pane is shown on narrow screens */
     mobilePane = signal<'write' | 'preview'>('write');
     /** The public site only serves published posts, so "View post" would be a 404 for anything else */
@@ -96,6 +100,10 @@ export class EditPostComponent {
                 title.setTitle(this.savedId() === 'new' ? 'New post | fluin.io blog' : `Edit ${post.title} | fluin.io blog`);
                 this.dirty.set(false);
                 this.autoSlug = !post.id;
+                // Posts from before cover sizes were stored pick theirs up the next time they're saved
+                if (post.image && !coverSize(post)) {
+                    this.measureCover(post);
+                }
                 this.contentChange(post);
             }
         });
@@ -134,6 +142,7 @@ export class EditPostComponent {
         this.saving.set(true);
         this.saveError.set('');
         try {
+            await this.coverMeasured;
             await this.ep.save(post, this.savedId());
         } catch (error) {
             this.saveError.set(`Not saved: ${error instanceof Error ? error.message : error}`);
@@ -174,7 +183,38 @@ export class EditPostComponent {
 
     setCover(post: Post, url: string) {
         post.image = url;
+        this.coverEdited(post);
+    }
+
+    coverEdited(post: Post) {
+        this.measureCover(post);
         this.edited(post);
+    }
+
+    /** Record the cover's pixel size on the post, so the live post can show it uncropped without layout shift */
+    private measureCover(post: Post) {
+        const url = post.image;
+        post.imageWidth = null;
+        post.imageHeight = null;
+        if (!url) {
+            return;
+        }
+        this.coverMeasured = (async () => {
+            const image = new Image();
+            image.src = url;
+            try {
+                await image.decode();
+            } catch {
+                // Not an image (or a half-typed URL): the post falls back to a 16:9 crop
+                return;
+            }
+            // Ignore the result if the cover changed while this one was loading
+            if (post.image === url && image.naturalWidth && image.naturalHeight) {
+                post.imageWidth = image.naturalWidth;
+                post.imageHeight = image.naturalHeight;
+                this.contentChange(post);
+            }
+        })();
     }
 
     /** Upload images pasted into the markdown textarea and insert them at the cursor */

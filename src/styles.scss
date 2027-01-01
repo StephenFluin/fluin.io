@@ -795,6 +795,14 @@ router-outlet {
     border-radius: 6px;
 }
 
+/* A cover whose size is stored keeps its own shape: never upscaled, and tall ones stop at 560px and sit centred.
+   The width is worked out from the stored size so the space is reserved before the image loads. */
+.post .highlight-image img.uncropped {
+    width: min(100%, calc(var(--cover-width) * 1px), calc(560px * var(--cover-width) / var(--cover-height)));
+    aspect-ratio: var(--cover-width) / var(--cover-height);
+    margin-inline: auto;
+}
+
 /* NOT FOUND */
 
 .not-found {

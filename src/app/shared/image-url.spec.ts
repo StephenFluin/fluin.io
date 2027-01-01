@@ -3,6 +3,8 @@ import { test } from 'node:test';
 
 import {
     ALLOWED_IMAGE_SIZES,
+    UNCROPPED_IMAGE_WIDTHS,
+    coverSize,
     IMAGE_QUALITY,
     buildOptimizedImageUrl,
     buildResponsiveImageSet,
@@ -75,4 +77,22 @@ test('the sizes components ask for are all on the allow-list', () => {
 test('toAbsoluteImageUrl only prefixes site-relative paths', () => {
     assert.equal(toAbsoluteImageUrl('/api/image?w=1'), 'https://fluin.io/api/image?w=1');
     assert.equal(toAbsoluteImageUrl('https://example.com/a.jpg'), 'https://example.com/a.jpg');
+});
+
+test('uncropped sets ask for a width only, so the image keeps its shape', () => {
+    const set = buildResponsiveImageSet(BUCKET_IMAGE, UNCROPPED_IMAGE_WIDTHS, { width: 1200, fit: 'inside' })!;
+    const candidates = set.split(', ').map((candidate) => {
+        const params = new URL(candidate.split(' ')[0], 'https://fluin.io').searchParams;
+        return `${params.get('w')} ${params.get('h')} ${params.get('fit')}`;
+    });
+    assert.deepEqual(candidates, ['800 null inside', '1200 null inside']);
+});
+
+test('coverSize needs both dimensions as whole positive numbers', () => {
+    assert.deepEqual(coverSize({ imageWidth: 1080, imageHeight: 1350 }), { width: 1080, height: 1350 });
+    assert.equal(coverSize({ imageWidth: 1080 }), null);
+    assert.equal(coverSize({ imageWidth: 0, imageHeight: 100 }), null);
+    assert.equal(coverSize({ imageWidth: '1080', imageHeight: '1350' }), null);
+    assert.equal(coverSize({ imageWidth: 10.5, imageHeight: 100 }), null);
+    assert.equal(coverSize(undefined), null);
 });

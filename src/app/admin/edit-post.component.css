@@ -137,6 +137,13 @@ textarea {
     border-radius: 6px;
 }
 
+/* A cover whose size is known keeps its own shape, like on the live post */
+.cover.uncropped {
+    width: min(100%, calc(var(--cover-width) * 1px), calc(560px * var(--cover-width) / var(--cover-height)));
+    aspect-ratio: var(--cover-width) / var(--cover-height);
+    margin-inline: auto;
+}
+
 .preview-scroll h1 {
     margin-top: 24px;
     color: var(--link-color);

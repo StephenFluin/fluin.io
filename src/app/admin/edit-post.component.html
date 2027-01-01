@@ -32,7 +32,7 @@
         </div>
         <div class="field cover-field">
             <label for="post-image">Cover image URL</label>
-            <input id="post-image" [(ngModel)]="post.image" (ngModelChange)="edited(post)" spellcheck="false" />
+            <input id="post-image" [(ngModel)]="post.image" (ngModelChange)="coverEdited(post)" spellcheck="false" />
         </div>
         <div class="field tags-field">
             <label for="post-tags">Tags</label>
@@ -76,7 +76,15 @@
             <div class="preview-scroll" #previewPane>
                 <article class="post">
                     @if (post.image) {
-                    <img class="cover" [src]="post.image" [alt]="post.title" />
+                    @let size = coverSize(post);
+                    <img
+                        class="cover"
+                        [class.uncropped]="size"
+                        [style.--cover-width]="size?.width"
+                        [style.--cover-height]="size?.height"
+                        [src]="post.image"
+                        [alt]="post.title"
+                    />
                     }
                     <h1>{{ post.title || 'Untitled post' }}</h1>
                     <div class="post-details muted">by Stephen Fluin · {{ post.date || 'No date' }}</div>

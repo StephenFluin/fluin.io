@@ -34,6 +34,9 @@ export class EditablePostService {
             id: post.id,
             title: post.title ?? '',
             image: post.image ?? '',
+            // null removes sizes left over from a previous cover
+            imageWidth: post.imageWidth ?? null,
+            imageHeight: post.imageHeight ?? null,
             date: post.date ?? '',
             body: post.body ?? '',
             // Normalized, so "angular ,Web perf," is stored as "angular, Web perf"

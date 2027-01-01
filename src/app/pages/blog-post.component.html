@@ -18,14 +18,18 @@
         <a [routerLink]="['/admin', post.id]">Edit This Post</a>
     </div>
     }
+    @let size = heroSize();
     <div class="highlight-image">
         <img
+            [class.uncropped]="size"
+            [style.--cover-width]="size?.width"
+            [style.--cover-height]="size?.height"
             [src]="postImageUrl(post)"
             [attr.srcset]="postImageSet(post)"
             [sizes]="heroImageSizes"
             alt=""
-            width="1200"
-            height="675"
+            [attr.width]="size?.width ?? 1200"
+            [attr.height]="size?.height ?? 675"
             loading="eager"
             decoding="async"
             fetchpriority="high"

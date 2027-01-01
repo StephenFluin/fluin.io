@@ -7,7 +7,9 @@ import { AdminService } from '../shared/admin.service';
 import {
     buildOptimizedImageUrl,
     buildResponsiveImageSet,
+    coverSize,
     IMAGE_QUALITY,
+    UNCROPPED_IMAGE_WIDTHS,
     isOptimizableImage,
     toAbsoluteImageUrl,
 } from '../shared/image-url';
@@ -92,11 +94,24 @@ export class BlogPostComponent {
         });
     }
 
+    /** The cover's own size when it's known. Then the hero keeps that shape; otherwise it's a 16:9 crop. */
+    protected readonly heroSize = computed(() => coverSize(this.post()));
+
     postImageUrl(post: Post) {
+        if (coverSize(post)) {
+            return buildOptimizedImageUrl(post.image, { width: 1200, fit: 'inside', quality: IMAGE_QUALITY.hero });
+        }
         return buildOptimizedImageUrl(post.image, { width: 1200, height: 675, fit: 'cover', quality: IMAGE_QUALITY.hero });
     }
 
     postImageSet(post: Post) {
+        if (coverSize(post)) {
+            return buildResponsiveImageSet(post.image, UNCROPPED_IMAGE_WIDTHS, {
+                width: 1200,
+                fit: 'inside',
+                quality: IMAGE_QUALITY.hero,
+            });
+        }
         return buildResponsiveImageSet(post.image, [800, 1200], {
             width: 1200,
             height: 675,

@@ -107,4 +107,20 @@ export const ALLOWED_IMAGE_SIZES: ReadonlySet<string> = new Set([
     '96x96',
 ]);
 
+/** The widths the blog post hero asks for when it shows a cover uncropped (fit=inside, no height) */
+export const UNCROPPED_IMAGE_WIDTHS = [800, 1200];
+
+export interface CoverSize {
+    width: number;
+    height: number;
+}
+
+/** A post's stored cover dimensions, or null when they're missing or not usable */
+export function coverSize(post: { imageWidth?: unknown; imageHeight?: unknown } | undefined | null): CoverSize | null {
+    const width = post?.imageWidth;
+    const height = post?.imageHeight;
+    const usable = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 100_000;
+    return usable(width) && usable(height) ? { width, height } : null;
+}
+
 export const ALLOWED_IMAGE_QUALITIES: ReadonlySet<number> = new Set(Object.values(IMAGE_QUALITY));

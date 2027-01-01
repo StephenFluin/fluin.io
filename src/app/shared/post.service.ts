@@ -17,6 +17,9 @@ export interface Post {
     date?: string;
     id?: string;
     image?: string;
+    /** The cover's pixel size, measured when it's set, so the post page can show it uncropped. Read with coverSize(). */
+    imageWidth?: number | null;
+    imageHeight?: number | null;
     title?: string;
     /** Comma-separated, as stored. Read them with parseTags(). */
     tags?: string;
