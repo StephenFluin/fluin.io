@@ -95,6 +95,8 @@ export const IMAGE_QUALITY = {
 export const ALLOWED_IMAGE_SIZES: ReadonlySet<string> = new Set([
     // home page post thumbnails
     '320x180',
+    // the old thumbnail size, which cached copies of the home page still ask for
+    '300x180',
     '640x360',
     // blog post hero, also the home page's lead post
     '800x450',
