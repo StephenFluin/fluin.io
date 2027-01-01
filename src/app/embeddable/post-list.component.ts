@@ -43,9 +43,9 @@ import { buildOptimizedImageUrl, buildResponsiveImageSet, IMAGE_QUALITY } from '
                             <img
                                 [src]="thumbnail(post)"
                                 [attr.srcset]="thumbnailSet(post)"
-                                sizes="120px"
+                                sizes="128px"
                                 alt=""
-                                width="300"
+                                width="320"
                                 height="180"
                                 loading="lazy"
                                 decoding="async"
@@ -84,12 +84,12 @@ export class PostListComponent {
     }
 
     thumbnail(post: Post) {
-        return buildOptimizedImageUrl(post.image, { width: 300, height: 180, fit: 'cover', quality: IMAGE_QUALITY.card });
+        return buildOptimizedImageUrl(post.image, { width: 320, height: 180, fit: 'cover', quality: IMAGE_QUALITY.card });
     }
 
     thumbnailSet(post: Post) {
-        return buildResponsiveImageSet(post.image, [300], {
-            width: 300,
+        return buildResponsiveImageSet(post.image, [320], {
+            width: 320,
             height: 180,
             fit: 'cover',
             quality: IMAGE_QUALITY.card,

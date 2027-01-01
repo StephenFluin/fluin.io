@@ -58,7 +58,7 @@ test('responsive sets keep the aspect ratio at each width', () => {
 test('the sizes components ask for are all on the allow-list', () => {
     const requested = [
         // home page post thumbnails
-        { widths: [300], width: 300, height: 180 },
+        { widths: [320], width: 320, height: 180 },
         // blog post hero
         { widths: [800, 1200], width: 1200, height: 675 },
     ];

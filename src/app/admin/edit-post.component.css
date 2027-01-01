@@ -130,7 +130,8 @@ textarea {
 .cover {
     display: block;
     width: 100%;
-    max-height: 400px;
+    height: auto;
+    aspect-ratio: 16 / 9;
     margin: 24px 0;
     object-fit: cover;
     border-radius: 6px;
